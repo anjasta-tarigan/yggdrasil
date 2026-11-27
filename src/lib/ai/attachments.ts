@@ -1,8 +1,11 @@
 import type { UIMessage } from "ai";
-import { PDFParse } from "pdf-parse";
-import { extractRawText } from "mammoth";
-import * as XLSX from "xlsx";
-import AdmZip from "adm-zip";
+
+/**
+ * Node.js-only document extraction libraries are dynamically imported inside
+ * their extraction functions. `attachments.ts` is imported by client
+ * components (ChatArea), so these must not be statically imported — they
+ * would break browser bundling (adm-zip uses Node fs, etc.).
+ */
 
 /**
  * Known text & code file extensions mapped to markdown syntax highlighting identifiers.
@@ -190,17 +193,20 @@ function decodeDataUrlToBuffer(dataUrl: string): Buffer | null {
 }
 
 async function extractPdfText(buffer: Buffer): Promise<string> {
+  const { PDFParse } = await import("pdf-parse");
   const parser = new PDFParse({ data: buffer });
   const textResult = await parser.getText();
   return textResult.text ?? "";
 }
 
 async function extractDocxText(buffer: Buffer): Promise<string> {
+  const { extractRawText } = await import("mammoth");
   const { value } = await extractRawText({ buffer });
   return value ?? "";
 }
 
 async function extractXlsxText(buffer: Buffer): Promise<string> {
+  const XLSX = await import("xlsx");
   const workbook = XLSX.read(buffer, { type: "buffer" });
   const parts: string[] = [];
   for (const sheetName of workbook.SheetNames) {
@@ -212,6 +218,7 @@ async function extractXlsxText(buffer: Buffer): Promise<string> {
 }
 
 async function extractPptxText(buffer: Buffer): Promise<string> {
+  const AdmZip = (await import("adm-zip")).default;
   const zip = new AdmZip(buffer);
   const slideEntries = zip
     .getEntries()

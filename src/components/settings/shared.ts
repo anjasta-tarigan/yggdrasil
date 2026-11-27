@@ -15,7 +15,6 @@ import {
   Gear,
   Info,
   Plugs,
-  UserCircle,
   Wrench,
 } from "@phosphor-icons/react";
 
@@ -23,7 +22,6 @@ type TabIcon = ComponentType<{ className?: string }>;
 
 export const SETTINGS_TABS = [
   { value: "general", label: "General", icon: Gear },
-  { value: "persona", label: "Persona", icon: UserCircle },
   { value: "provider", label: "Providers", icon: Plugs },
   { value: "embedding", label: "Embedding", icon: Cpu },
   { value: "reranker", label: "Reranker", icon: Funnel },
@@ -41,8 +39,6 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number]["value"];
 /** Intro paragraph shown under the tab bar for the active section. */
 export const SETTINGS_TAB_INTROS: Record<SettingsTab, string> = {
   general: "Theme preference and general assistant behavior.",
-  persona:
-    "Customize your assistant's personality, tone, role identity, and behavioral instructions.",
   provider:
     "Every provider you add becomes active immediately — all of their models appear grouped in the chat model selector.",
   embedding:
@@ -53,7 +49,7 @@ export const SETTINGS_TAB_INTROS: Record<SettingsTab, string> = {
     "Conversations, settings and memories persist in a local SQLite database on this server. Statistics are read live from the database file.",
   tools:
     "Toggle the tools the assistant may call, and configure the web_search provider chain.",
-  about: "About this Yggdrasil instance.",
+  about: "About this Alya instance.",
 };
 
 /** Display metadata for the web search providers in priority order. */

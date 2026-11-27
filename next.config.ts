@@ -14,6 +14,11 @@ const nextConfig: NextConfig = {
   serverExternalPackages: [
     "sqlite-vec",
     "onnxruntime-node",
+    // Node.js-only document extraction libs — not for browser bundling.
+    "pdf-parse",
+    "mammoth",
+    "xlsx",
+    "adm-zip",
     // Dev-only packages — exclude from the production bundle.
     "vitest",
     "@testing-library/*",
