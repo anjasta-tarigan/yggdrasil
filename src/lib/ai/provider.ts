@@ -1,5 +1,10 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { wrapLanguageModel, extractReasoningMiddleware } from "ai";
+import {
+  addToolInputExamplesMiddleware,
+  extractJsonMiddleware,
+  extractReasoningMiddleware,
+  wrapLanguageModel,
+} from "ai";
 import { loadRegistry, resolveApiKey } from "./provider-config/store";
 import type { ModelEntry, ProviderEntry } from "./provider-config/schema";
 import { createRotatingProviderFetch } from "./provider-fetch";
@@ -215,7 +220,17 @@ export async function chatModelForEntry(
   const provider = createProviderInstance(effectiveEntry, apiKey);
   return wrapLanguageModel({
     model: provider.chatModel(modelId),
-    middleware: extractReasoningMiddleware({ tagName: "think" }),
+    middleware: [
+      extractReasoningMiddleware({ tagName: "think" }),
+      // Strip markdown code fences from JSON responses so that
+      // Output.object() and JSON-mode parsing work reliably even when
+      // models wrap JSON in ```json ... ``` blocks.
+      extractJsonMiddleware(),
+      // Add tool input examples to tool descriptions for providers that
+      // don't natively support the inputExamples property, helping models
+      // produce schema-conformant tool calls.
+      addToolInputExamplesMiddleware(),
+    ],
   });
 }
 

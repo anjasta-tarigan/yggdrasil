@@ -1,9 +1,12 @@
 import type {
   LanguageModel,
+  ModelMessage,
   PrepareStepFunction,
   PrepareStepResult,
   ToolSet,
+  UIMessage,
 } from "ai";
+import { compactAndPruneMessages, estimateMessageTokens } from "./context-budget";
 
 /**
  * Options for {@link createPrepareStep}.
@@ -55,6 +58,35 @@ export interface PrepareStepOptions {
    * result contains no `activeTools` override.
    */
   availableToolNames?: string[];
+
+  /**
+   * Forces the model to call a specific tool on this step, or no tool at
+   * all (`"none"`). Useful when you want the model to delegate to a
+   * particular subagent or tool during deep reasoning chains.
+   */
+  toolChoice?: "none" | "required" | "auto" | { type: "tool"; toolName: string };
+
+  /**
+   * Stable ordering of tool definitions sent to the provider. Tools listed
+   * first are sent first; remaining tools follow in alphabetical order.
+   * Providers that cache tool definitions by ordinal benefit from a stable
+   * order across requests. Use `activeTools` to limit which tools are
+   * visible; `toolOrder` only controls the order of the visible set.
+   */
+  toolOrder?: string[];
+
+  /**
+   * Per-step context compaction budget in tokens.
+   *
+   * When the accumulated message history (including tool results) exceeds
+   * this budget, `prepareStep` compacts older messages into a rolling
+   * summary and returns the bounded list so later steps see a smaller
+   * context. This prevents very long multi-step agent runs from exceeding
+   * the model's context window mid-task.
+   *
+   * Defaults to `24000` (about 96k characters).
+   */
+  compactionBudgetTokens?: number;
 }
 
 /**
@@ -96,6 +128,7 @@ export function createPrepareStep(
     options?.withheldToolNames ?? ["bash", "shell", "exec"]
   );
   const availableToolNames = options?.availableToolNames;
+  const compactionBudget = options?.compactionBudgetTokens ?? 24_000;
 
   return async (args: PrepareStepArgs) => {
     const { stepNumber, steps } = args;
@@ -123,6 +156,38 @@ export function createPrepareStep(
         result.activeTools = availableToolNames.filter(
           (name) => !withheldTools.has(name),
         );
+      }
+
+      // Per-step message compaction: if the accumulated message history
+      // (including tool results) exceeds the budget, compact older messages
+      // into a rolling summary so later steps see a smaller context. The
+      // compacted list becomes the message state for subsequent steps.
+      if (args.messages && args.messages.length > 0) {
+        const totalTokens = args.messages.reduce(
+          (sum, m) => sum + estimateMessageTokens(m as unknown as UIMessage),
+          0,
+        );
+        if (totalTokens > compactionBudget) {
+          const compacted = compactAndPruneMessages(
+            args.messages as unknown as UIMessage[],
+            compactionBudget,
+          );
+          if (compacted.messages.length > 0) {
+            result.messages = compacted.messages as unknown as ModelMessage[];
+          }
+        }
+      }
+
+      // Force tool choice: constrain which tool (if any) the model must
+      // call on this step.
+      if (options?.toolChoice) {
+        result.toolChoice = options.toolChoice;
+      }
+
+      // Stable tool ordering: helps providers that cache tool definitions
+      // by ordinal across requests.
+      if (options?.toolOrder && options.toolOrder.length > 0) {
+        result.toolOrder = options.toolOrder;
       }
 
       return result;

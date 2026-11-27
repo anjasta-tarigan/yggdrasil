@@ -20,11 +20,20 @@ const locationInputSchema = z.object({
     .describe("Whether to reverse-geocode coordinates into a human-readable street/city address"),
 });
 
+const locationContextSchema = z.object({
+  deviceApiKey: z
+    .string()
+    .optional()
+    .describe("Optional API key for the device location service"),
+});
+
 type LocationInput = z.infer<typeof locationInputSchema>;
+type LocationContext = z.infer<typeof locationContextSchema>;
 
 async function resolveDeviceLocation(
   chatId: string | undefined,
-  { includeAddress = true }: LocationInput
+  { includeAddress = true }: LocationInput,
+  deviceApiKey?: string
 ) {
   // 1. Check for a fresh device location reported by THIS chat.
   //    Keyed by chatId on purpose: a module-global "latest" location would
@@ -35,7 +44,8 @@ async function resolveDeviceLocation(
     if (includeAddress && !recent.address) {
       const address = await reverseGeocode(
         recent.coordinates.latitude,
-        recent.coordinates.longitude
+        recent.coordinates.longitude,
+        deviceApiKey
       );
       return {
         ...recent,
@@ -59,7 +69,8 @@ export const get_device_location = tool({
   description:
     "Retrieve the physical device location of the user (GPS coordinates, street address, city, region, country, postal code, accuracy in meters, and timezone). Use this tool whenever the user asks about their current location, whereabouts, local weather, nearby places, navigation, local time, or location-dependent services.",
   inputSchema: locationInputSchema,
-  execute: async (input: LocationInput) => resolveDeviceLocation(undefined, input),
+  contextSchema: locationContextSchema,
+  execute: async (input: LocationInput, { context }: { context?: LocationContext }) => resolveDeviceLocation(undefined, input, context?.deviceApiKey),
 });
 
 /**
@@ -71,6 +82,7 @@ export function createGetDeviceLocationTool(chatId: string | undefined) {
     description:
       "Retrieve the physical device location of the user (GPS coordinates, street address, city, region, country, postal code, accuracy in meters, and timezone). Use this tool whenever the user asks about their current location, whereabouts, local weather, nearby places, navigation, local time, or location-dependent services.",
     inputSchema: locationInputSchema,
-    execute: async (input: LocationInput) => resolveDeviceLocation(chatId, input),
+    contextSchema: locationContextSchema,
+    execute: async (input: LocationInput, { context }: { context?: LocationContext }) => resolveDeviceLocation(chatId, input, context?.deviceApiKey),
   });
 }

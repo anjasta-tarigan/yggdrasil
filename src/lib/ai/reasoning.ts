@@ -35,6 +35,10 @@ export function reconcileThinkingBudget(
 ): {
   finalThinkingBudget: number;
   thinkingEnabled: boolean;
+  // Top-level reasoning parameter (AI SDK Core v7 portable reasoning control).
+  // providerOptions reasoning takes precedence over this, so we only keep
+  // Anthropic thinking budget here for exact token control.
+  reasoning: ReasoningEffortTier;
   providerOptions: Record<string, Record<string, string | number | boolean | Record<string, string | number | boolean>>>;
 } {
   const clampedFloor = Math.max(
@@ -47,17 +51,11 @@ export function reconcileThinkingBudget(
   );
 
   const isAnthropic = modelId.toLowerCase().includes("claude");
-  const isOpenAiReasoning =
-    modelId.toLowerCase().startsWith("o1") ||
-    modelId.toLowerCase().startsWith("o3") ||
-    modelId.toLowerCase().includes("reasoning");
 
   if (tier === "none" || reconciledThinking < MIN_THINKING_BUDGET) {
     let providerOptions: Record<string, Record<string, string | number | boolean | Record<string, string | number | boolean>>>;
     if (isAnthropic) {
       providerOptions = { anthropic: { thinking: { type: "disabled" } } };
-    } else if (isOpenAiReasoning) {
-      providerOptions = { openai: { reasoningEffort: "low" } };
     } else {
       providerOptions = {};
     }
@@ -65,6 +63,7 @@ export function reconcileThinkingBudget(
     return {
       finalThinkingBudget: 0,
       thinkingEnabled: false,
+      reasoning: "none",
       providerOptions,
     };
   }
@@ -74,29 +73,23 @@ export function reconcileThinkingBudget(
   let providerOptions: Record<string, Record<string, string | number | boolean | Record<string, string | number | boolean>>>;
 
   if (isAnthropic) {
+    // Keep Anthropic thinking budget in providerOptions for exact token
+    // budget control (docs: keep providerOptions for exact budget).
     providerOptions = {
       anthropic: {
         thinking: { type: "enabled", budgetTokens: finalThinkingBudget },
       },
     };
-  } else if (isOpenAiReasoning) {
-    providerOptions = {
-      openai: {
-        reasoningEffort: tier === "xhigh" ? "high" : tier,
-      },
-    };
   } else {
-    // Open-weight / custom vLLM passthrough
-    providerOptions = {
-      openai: {
-        reasoningEffort: tier === "xhigh" ? "high" : tier,
-      },
-    };
+    // OpenAI and other providers: reasoning is handled by top-level
+    // `reasoning` parameter, not providerOptions.
+    providerOptions = {};
   }
 
   return {
     finalThinkingBudget,
     thinkingEnabled,
+    reasoning: tier,
     providerOptions,
   };
 }

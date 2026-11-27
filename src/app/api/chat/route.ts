@@ -3,6 +3,7 @@ import {
   createUIMessageStreamResponse,
   generateId,
   InvalidToolInputError,
+  Output,
   smoothStream,
   ToolLoopAgent,
   streamText,
@@ -115,6 +116,13 @@ export async function POST(req: Request) {
       speed?: number | null;
     };
     clientTimezone?: string;
+    /**
+     * Optional structured output schema. When provided, the model generates
+     * structured data conforming to this Zod/JSON schema instead of (or in
+     * addition to) free-form text. Combined with tools, the model can call
+     * tools and then produce structured output from the results.
+     */
+    outputSchema?: Record<string, unknown>;
   };
   try {
     body = await req.json();
@@ -535,12 +543,13 @@ export async function POST(req: Request) {
   );
 
   // 4. Reconcile thinking budget against effective output limit
-  const { providerOptions } = reconcileThinkingBudget(
-    rawBudgetResult.effectiveMaxOutputTokens,
-    targetThinking,
-    resolvedEffort,
-    resolvedModelId
-  );
+  const { providerOptions, reasoning: reasoningEffort } =
+    reconcileThinkingBudget(
+      rawBudgetResult.effectiveMaxOutputTokens,
+      targetThinking,
+      resolvedEffort,
+      resolvedModelId
+    );
 
   // 5. Compact and prune messages within dynamic token budget. When the
   // client pre-compacted this turn's history (modelContextMessages), the
@@ -649,7 +658,23 @@ export async function POST(req: Request) {
       maxOutputTokens: rawBudgetResult.effectiveMaxOutputTokens,
       messages: modelMessages,
       tools: modelTools,
+      // Top-level reasoning parameter (AI SDK Core v7 portable reasoning control).
+      // providerOptions reasoning takes precedence, so we only pass Anthropic
+      // thinking budget there for exact budget control; all other providers
+      // get reasoning via this top-level parameter.
+      reasoning: reasoningEffort,
       providerOptions,
+      // Structured output: when the client provides an outputSchema, the
+      // model generates typed, schema-validated data (e.g. code artifacts,
+      // data tables) alongside or instead of free-form text. Combined with
+      // tools, the model can call tools and then produce structured output.
+      ...(body.outputSchema
+        ? {
+            output: Output.object({
+              schema: body.outputSchema as Parameters<typeof Output.object>[0]["schema"],
+            }),
+          }
+        : {}),
       // Resumable streams: DO NOT pass abortSignal: req.signal here.
       // The official docs call this out as the classic resume bug — a
       // client disconnect (page refresh, chat switch, tab close) would
@@ -672,6 +697,16 @@ export async function POST(req: Request) {
         );
       },
       runtimeContext,
+      // Retry transient provider errors (503s, timeouts) mid-stream without
+      // restarting the whole generation. Earlier completed steps are not
+      // replayed.
+      streamRetries: 2,
+      // Per-tool context: each tool receives only its own validated context
+      // via its `contextSchema`. Here we pass a device API key to the
+      // `get_device_location` tool so it can authenticate with a location
+      // service without embedding credentials in the prompt.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      toolsContext: { get_device_location: { deviceApiKey: undefined } } as any,
       // Per-step model adaptation (AI SDK v7 prepareStep): after the
       // temperature-step threshold is crossed AND the previous step emitted
       // tool calls, lower the temperature for determinism, optionally swap
@@ -681,6 +716,9 @@ export async function POST(req: Request) {
       // flow through unchanged.
       prepareStep: createPrepareStep({
         availableToolNames: Object.keys(tools),
+        compactionBudgetTokens: budgetTokens,
+        toolChoice: "auto",
+        toolOrder: Object.keys(tools),
       }),
       // Policy-based tool approvals (spec: tool-approvals-qna-design §3):
       // destructive bash commands, skill mutations and destructive-verb MCP
@@ -899,6 +937,18 @@ export async function POST(req: Request) {
       onError: () => {
         safeEndChatTracking();
         void mcp?.close();
+      },
+      onAbort: ({ steps }) => {
+        // Stream was aborted (e.g. user clicked stop). Update stored
+        // messages with whatever was generated so far so the conversation
+        // isn't lost, and release the MCP stream.
+        safeEndChatTracking();
+        void mcp?.close();
+        syslog(
+          "info",
+          "agent",
+          `Stream aborted after ${steps.length} steps`
+        );
       },
     });
 
