@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **MCP OAuth discovery**: servers that don't publish RFC 9728 protected resource
+  metadata at well-known URLs now fall back to parsing the `WWW-Authenticate:
+  Bearer resource_metadata="..."` header (RFC 9728) on 401/403 responses.
+  Discovery requests now send the `MCP-Protocol-Version` header, matching the
+  @ai-sdk/mcp client. Error messages distinguish "server doesn't support OAuth"
+  from "discovery endpoint unreachable" instead of a generic 404 warning.
+
 ### Added
 
 - **Document text extraction — PDF, DOCX, XLSX, PPTX**: the model can now read text

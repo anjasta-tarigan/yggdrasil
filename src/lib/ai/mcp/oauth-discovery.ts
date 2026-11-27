@@ -12,6 +12,11 @@
 
 import { assertSafeUrl, secureFetch } from "@/lib/security/ssrf";
 
+// MCP protocol version used in discovery requests, matching @ai-sdk/mcp's
+// LATEST_PROTOCOL_VERSION ('2026-07-28'). Defined locally because the
+// @ai-sdk/mcp package root does not re-export it.
+const MCP_PROTOCOL_VERSION = "2026-07-28";
+
 export type OAuthServerMetadata = {
   authorizationEndpoint: string;
   tokenEndpoint: string;
@@ -25,12 +30,15 @@ export type OAuthDiscoveryResult = {
   resourceMetadataUrl: string;
   authorizationServerMetadataUrl: string;
   metadata: OAuthServerMetadata;
+  /** Whether protected resource metadata was found at all (vs only AS fallback). */
+  resourceMetadataFound: boolean;
 };
 
 export type FetchJsonResult = {
   ok: boolean;
   status: number;
   data: Record<string, unknown> | null;
+  wwwAuthenticate?: string;
 };
 
 export type FetchJson = (url: string) => Promise<FetchJsonResult>;
@@ -105,6 +113,17 @@ function httpUrl(value: unknown): string | null {
   }
 }
 
+/**
+ * Extracts the OAuth 2.0 Protected Resource Metadata URL from a
+ * `WWW-Authenticate: Bearer ... resource_metadata="..."` header (RFC 9728).
+ * Returns null when no resource_metadata parameter is present.
+ */
+export function extractResourceMetadataFromAuthenticate(header: string): string | null {
+  const match = header.match(/(?:^|[,\s])resource_metadata="([^"]*)"/i);
+  if (!match) return null;
+  return httpUrl(match[1]);
+}
+
 function toServerMetadata(data: Record<string, unknown>): OAuthServerMetadata | null {
   const authorizationEndpoint = httpUrl(data.authorization_endpoint);
   const tokenEndpoint = httpUrl(data.token_endpoint);
@@ -122,14 +141,24 @@ function defaultFetchJson(timeoutMs: number): FetchJson {
     await assertSafeUrl(url);
     const response = await secureFetch(url, {
       timeoutMs,
-      headers: { Accept: "application/json" },
+      headers: {
+        Accept: "application/json",
+        // MCP-Protocol-Version is required by some MCP servers for discovery
+        // responses; matches the @ai-sdk/mcp client default.
+        "MCP-Protocol-Version": MCP_PROTOCOL_VERSION,
+      },
     });
-    if (!response.ok) return { ok: false, status: response.status, data: null };
+    // Capture WWW-Authenticate even on non-ok responses: RFC 9728 uses it
+    // to advertise the protected resource metadata URL on 401/403 responses.
+    const wwwAuthenticate = response.headers.get("www-authenticate") ?? undefined;
+    if (!response.ok) {
+      return { ok: false, status: response.status, data: null, wwwAuthenticate };
+    }
     try {
       const data: unknown = await response.json();
-      return { ok: true, status: response.status, data: isRecord(data) ? data : null };
+      return { ok: true, status: response.status, data: isRecord(data) ? data : null, wwwAuthenticate };
     } catch {
-      return { ok: true, status: response.status, data: null };
+      return { ok: true, status: response.status, data: null, wwwAuthenticate };
     }
   };
 }
@@ -200,9 +229,13 @@ function httpIssuers(values: string[], fallback: URL): URL[] {
 /**
  * Run full OAuth discovery for an HTTP/SSE MCP server URL.
  *
- * Falls back to authorization-server metadata published directly at the
- * resource origin when protected-resource metadata is absent, which older
- * MCP servers rely on.
+ * Steps:
+ *  1. Try RFC 9728 protected resource metadata at well-known URLs.
+ *  2. On 401/403 responses, check `WWW-Authenticate: Bearer
+ *     resource_metadata="..."` for an alternate metadata URL.
+ *  3. If protected resource metadata is absent, fall back to
+ *     authorization-server metadata published directly at the resource
+ *     origin (older MCP servers).
  *
  * Throws `OAuthDiscoveryError` when neither document can be found or parsed.
  */
@@ -216,7 +249,9 @@ export async function discoverOAuth(
   let resourceMetadata: Record<string, unknown> | null = null;
   let resourceMetadataUrl = "";
   let resourceStatus: number | undefined;
+  let wwwAuthenticateHeader: string | undefined;
 
+  // ── Step 1: protected resource metadata (RFC 9728) ──────────────────
   for (const candidate of resourceMetadataUrls(resource)) {
     try {
       const result = await fetchJson(candidate);
@@ -226,9 +261,33 @@ export async function discoverOAuth(
         break;
       }
       resourceStatus ??= result.status;
+      // Capture WWW-Authenticate from 401/403 responses for RFC 9728
+      // resource_metadata advertisement.
+      if (result.wwwAuthenticate && (result.status === 401 || result.status === 403)) {
+        const advertised = extractResourceMetadataFromAuthenticate(result.wwwAuthenticate);
+        if (advertised) {
+          wwwAuthenticateHeader = advertised;
+        }
+      }
     } catch {
       // Try the next candidate. A failing host should not stop the root
       // fallback from being attempted.
+    }
+  }
+
+  // If well-known URLs failed but WWW-Authenticate advertised a metadata
+  // URL, try that exact URL as an additional candidate.
+  if (!resourceMetadata && wwwAuthenticateHeader) {
+    try {
+      const result = await fetchJson(wwwAuthenticateHeader);
+      if (result.ok && result.data) {
+        resourceMetadata = result.data;
+        resourceMetadataUrl = wwwAuthenticateHeader;
+      } else {
+        resourceStatus ??= result.status;
+      }
+    } catch {
+      // Fall through to the authorization-server fallback below.
     }
   }
 
@@ -240,8 +299,8 @@ export async function discoverOAuth(
       throw new OAuthDiscoveryError(
         "resource_metadata",
         resourceStatus
-          ? `Protected resource metadata was not available (status ${resourceStatus}).`
-          : "Protected resource metadata could not be reached."
+          ? `Protected resource metadata was not available (status ${resourceStatus}) and no authorization server metadata could be discovered. The MCP server may not support OAuth, or its discovery endpoint is at a non-standard location.`
+          : "Protected resource metadata could not be reached and no authorization server metadata could be discovered."
       );
     }
     return {
@@ -250,6 +309,7 @@ export async function discoverOAuth(
       resourceMetadataUrl: "",
       authorizationServerMetadataUrl: fallback.metadataUrl,
       metadata: fallback.metadata,
+      resourceMetadataFound: false,
     };
   }
 
@@ -265,8 +325,8 @@ export async function discoverOAuth(
     throw new OAuthDiscoveryError(
       "authorization_server_metadata",
       resolved.status
-        ? `Authorization server metadata was not available (status ${resolved.status}).`
-        : "Authorization server metadata could not be reached."
+        ? `Protected resource metadata was found but its authorization server metadata was not available (status ${resolved.status}).`
+        : "Protected resource metadata was found but its authorization server metadata could not be reached."
     );
   }
 
@@ -276,5 +336,6 @@ export async function discoverOAuth(
     resourceMetadataUrl,
     authorizationServerMetadataUrl: resolved.metadataUrl,
     metadata: resolved.metadata,
+    resourceMetadataFound: true,
   };
 }
