@@ -149,7 +149,6 @@ export function SettingsView({
     editProvider,
     saveNimProvider,
     handleSaveEditedProvider,
-    refreshProviders,
     addModel,
     editModel,
     deleteModel,
@@ -505,7 +504,6 @@ export function SettingsView({
                       deleteProvider={deleteProvider}
                       editModel={editModel}
                       editProvider={editProvider}
-                      onProvidersChange={refreshProviders}
                       oaApiKey={oaApiKey}
                       oaBaseUrl={oaBaseUrl}
                       oaBusy={oaBusy}

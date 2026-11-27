@@ -141,7 +141,7 @@ describe("Settings API Handler", () => {
     expect(data.store.mcpServers).toEqual([]);
     expect(data.embedding.model).toBe("text-embedding-3-small");
     expect(JSON.stringify(data)).not.toContain("sk-settings-test");
-    expect(data.about.name).toBe("Yggdrasil");
+    expect(data.about.name).toBe("Alya");
     // Live database statistics are included.
     expect(data.database.chatCount).toBe(3);
     expect(data.database.messageCount).toBe(7);

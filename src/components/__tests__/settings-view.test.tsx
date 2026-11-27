@@ -207,9 +207,8 @@ describe("SettingsView", () => {
     // Theme card appears on the default tab.
     expect(await screen.findByText("Appearance")).toBeInTheDocument();
 
-    // All eight tabs are present in the bar.
+    // All seven tabs are present in the bar.
     expect(screen.getByRole("tab", { name: "General" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Persona" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Providers" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Embedding" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Reranker" })).toBeInTheDocument();

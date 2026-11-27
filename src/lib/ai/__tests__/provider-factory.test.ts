@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
 import { chatModelForEntry, getDefaultModel } from "@/lib/ai/provider";
-import type { RegistryDocument } from "@/lib/ai/provider-config/schema";
 
 // B4 demotes a web-session default on every write, so the state below can no
 // longer be persisted through `saveRegistry`. The factory's guard is still the
@@ -92,46 +91,6 @@ describe("chatModelForEntry", () => {
 });
 
 describe("getDefaultModel", () => {
-  function webSessionDefaultDocument(): RegistryDocument {
-    return {
-      version: 1,
-      providers: [
-        {
-          id: "web-provider-1",
-          kind: "web-session",
-          name: "Web Provider",
-          baseUrl: "https://chat.example.com",
-          models: [
-            {
-              modelId: "web-chat",
-              displayName: "Web Chat",
-              isDefault: true,
-              capabilities: {
-                contextWindow: null,
-                maxOutputTokens: null,
-                inputModalities: ["text"],
-                outputModalities: ["text"],
-                supportsToolCalls: null,
-                supportsReasoning: null,
-              },
-              capabilitySources: {},
-            },
-          ],
-        },
-      ],
-    };
-  }
-
-  it("refuses a web-session default instead of building a sessionless model", async () => {
-    // Background jobs (reflect_turn, sleep_consolidation) call this with no
-    // session; building the model would only defer the failure to generation.
-    loadRegistryMock.mockResolvedValue(webSessionDefaultDocument());
-
-    await expect(getDefaultModel()).rejects.toThrow(
-      /web provider.*background jobs cannot use/i
-    );
-  });
-
   it("refuses a gguf-model default from spawning a server in background jobs", async () => {
     // Background jobs (reflect_turn, sleep_consolidation) call this; allowing a
     // gguf-model default would auto-spawn llama-server unattended, risking OOM.

@@ -93,7 +93,6 @@ describe("SettingsDialog", () => {
 
     // Tab navigation is present.
     expect(screen.getByRole("tab", { name: "General" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Persona" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Providers" })).toBeInTheDocument();
   });
 
@@ -124,10 +123,9 @@ describe("SettingsDialog", () => {
     render(<SettingsDialog open={true} onOpenChange={() => {}} />);
     await screen.findByRole("dialog", { name: "Settings" });
 
-    // All eight tabs are present.
+    // All seven tabs are present (Persona was removed).
     const tabs = [
       "General",
-      "Persona",
       "Providers",
       "Embedding",
       "Reranker",
