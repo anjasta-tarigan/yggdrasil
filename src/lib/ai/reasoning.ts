@@ -231,6 +231,8 @@ export type AutoReasoningContext = {
   enabledSubagentTools?: string[];
   learnedRules?: string[];
   userPreferences?: string[];
+  /** Recent conversation turns for follow-up context. */
+  recentHistory?: Array<{ role: string; content: string }>;
 };
 
 const TIERS_ORDER: ReasoningEffortTier[] = ["none", "low", "medium", "high", "xhigh"];
@@ -263,6 +265,60 @@ const HIGH_REASONING_PATTERNS = [
 const LOW_REASONING_PATTERNS = [
   /\b(margin|padding|color|css|tailwind|typo|spelling|syntax|format this|rename variable)\b/i,
   /\b(add parameter|simple function|quick edit|one-liner)\b/i,
+];
+
+/**
+ * Operations that can destroy data or systems. Regardless of keyword tier,
+ * these deserve at least `high` reasoning so the model pauses to consider
+ * side effects before generating destructive code.
+ */
+const DESTRUCTIVE_COMMAND_PATTERNS = [
+  // rm with recursive flag (rm -r, rm -rf, rm -fr, rm -r -f, etc.)
+  /\brm\s+-[a-zA-Z0-9]*r[a-zA-Z0-9]*\b/i,
+  /\brm\s+--recursive\b/i,
+  /\bdrop\s+(table|database|schema|collection|index)\b/i,
+  /\bdelete\s+(from\s+|all\s+)\w/i,
+  /\btruncate\s+(table\s+)?\w/i,
+  /\bwipe\s+(out\s+|the\s+)?(disk|drive|volume|database|data)\b/i,
+  /\bpurge\s+(all\s+|everything\s+)?\w/i,
+  /\bformat\s+(disk|drive|volume|partition)\b/i,
+  /\bmkfs\b/i,
+  /\bfdisk\b/i,
+  /\bshred\b/i,
+];
+
+/**
+ * Exclusion rules: keyword collisions that should NOT trigger a high tier
+ * because the surrounding context makes the operation low-risk.
+ * Each rule caps the tier at `maxTier` when both the query matches the
+ * pattern and the current base tier exceeds it.
+ */
+type ExclusionRule = { pattern: RegExp; maxTier: ReasoningEffortTier };
+
+const EXCLUSION_PATTERNS: ExclusionRule[] = [
+  {
+    // "race condition in my CSS" is a styling tweak, not a concurrency bug.
+    pattern: /\b(css|tailwind|scss|less|style\s*(sheet)?|margin|padding|color|typo|spelling|font)\b/i,
+    maxTier: "medium",
+  },
+];
+
+/**
+ * Detects whether the most recent assistant turn emitted code (fenced blocks,
+ * function/const/class declarations). Used for follow-up elevation.
+ */
+const CODE_GENERATION_PATTERN =
+  /```\w*\n|function\s+\w+|const\s+\w+\s*=|class\s+\w+/;
+
+/**
+ * Follow-up elevation patterns: when the previous assistant turn generated
+ * code and the user asks to harden/secure/optimize it, elevate one tier.
+ */
+const FOLLOW_UP_ELEVATION_PATTERNS = [
+  /\b(make it (production-?ready|robust|secure))\b/i,
+  /\b(add (error handling|logging|input validation|tests|retry))\b/i,
+  /\b(harden|secure this|productionize)\b/i,
+  /\b(optimize (this|for|the))\b/i,
 ];
 
 /**
@@ -339,6 +395,37 @@ export function classifyTaskReasoningEffort(
     baseTier = "low";
   }
 
+  // 1b. Exclusion caps: prevent false positives from keyword collisions.
+  // E.g. "race condition in my CSS" is a styling tweak, not a concurrency bug.
+  for (const rule of EXCLUSION_PATTERNS) {
+    if (
+      rule.pattern.test(query) &&
+      TIERS_ORDER.indexOf(baseTier) > TIERS_ORDER.indexOf(rule.maxTier)
+    ) {
+      baseTier = rule.maxTier;
+    }
+  }
+
+  // 1c. Follow-up elevation: when the prior assistant turn generated code and
+  // the user asks to harden/secure/optimize it, elevate one tier.
+  if (context?.recentHistory?.length) {
+    const lastAssistant = [...context.recentHistory]
+      .reverse()
+      .find((m) => m.role === "assistant");
+    const generatedCode = lastAssistant
+      ? CODE_GENERATION_PATTERN.test(lastAssistant.content)
+      : false;
+    if (
+      generatedCode &&
+      FOLLOW_UP_ELEVATION_PATTERNS.some((p) => p.test(query))
+    ) {
+      const idx = TIERS_ORDER.indexOf(baseTier);
+      if (idx < TIERS_ORDER.length - 1) {
+        baseTier = TIERS_ORDER[idx + 1];
+      }
+    }
+  }
+
   // Heavy tool execution signal (e.g. delegated subagents or sandbox bash) elevates minimal tiers
   if (baseTier === "none" && context?.activeTools) {
     const subagentToolNames = new Set(context.enabledSubagentTools ?? []);
@@ -385,6 +472,15 @@ export function classifyTaskReasoningEffort(
       tierIndex = Math.min(TIERS_ORDER.length - 1, tierIndex + 1);
       break;
     }
+  }
+
+  // 3. Destructive command floor: data-destroying operations deserve at least
+  //    `high` reasoning regardless of learned preferences (safety first).
+  if (
+    DESTRUCTIVE_COMMAND_PATTERNS.some((p) => p.test(query)) &&
+    tierIndex < TIERS_ORDER.indexOf("high")
+  ) {
+    tierIndex = TIERS_ORDER.indexOf("high");
   }
 
   return TIERS_ORDER[tierIndex];

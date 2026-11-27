@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   @ai-sdk/mcp client. Error messages distinguish "server doesn't support OAuth"
   from "discovery endpoint unreachable" instead of a generic 404 warning.
 
+- **Reasoning effort auto-classification**: data-destroying commands (`rm -rf`,
+  `drop table`, `truncate`, etc.) now floor at `high` effort regardless of
+  keyword tier; keyword collisions are capped via exclusion rules (e.g. "CSS
+  race condition" stays `medium`, not `xhigh`); follow-up prompts like "make it
+  production-ready" elevate one tier when the prior turn generated code. The
+  `recentHistory` context field carries conversation turns into the classifier.
+
 ### Added
 
 - **Document text extraction — PDF, DOCX, XLSX, PPTX**: the model can now read text
