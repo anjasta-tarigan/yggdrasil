@@ -27,6 +27,7 @@
     "@ai-sdk/devtools": "^1.0.18",
     "@ai-sdk/mcp": "^2.0.37",
     "@ai-sdk/openai-compatible": "^3.0.35",
+    "@ai-sdk/otel": "^1.0.183",
     "@ai-sdk/react": "^4.0.100",
     "@ai-sdk/workflow": "^2.0.28",
     "@exalabs/ai-sdk": "^2.1.0",
