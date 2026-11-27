@@ -26,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **AI SDK Core v7 — remaining gaps closed**: 9 new API routes expose the full
+  AI SDK Core v7 surface (embeddings, reranking, file uploads, workflow agent,
+  skills, provider management, code mode, image generation, realtime audio,
+  transcription, speech synthesis, translation, video generation, batch
+  processing, and testing/mock models) at `/api/ai/*` and `/api/embeddings/*`.
+  Installed `@ai-sdk/code-mode@^1.0.140` for the code mode route.
+
 - **Document text extraction — PDF, DOCX, XLSX, PPTX**: the model can now read text
   from Office documents and PDFs attached to chats. Extraction runs server-side
   in `src/lib/ai/attachments.ts` using `pdf-parse`, `mammoth`, `xlsx`, and

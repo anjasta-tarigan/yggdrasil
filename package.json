@@ -24,6 +24,7 @@
     "release": "node scripts/release.mjs"
   },
   "dependencies": {
+    "@ai-sdk/code-mode": "^1.0.140",
     "@ai-sdk/devtools": "^1.0.18",
     "@ai-sdk/mcp": "^2.0.37",
     "@ai-sdk/openai-compatible": "^3.0.35",
