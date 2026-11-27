@@ -131,11 +131,43 @@ const EXECUTION_CAPABILITY_TOOLS: ReadonlySet<string> = new Set([
  */
 export async function evaluateToolApproval(
   toolName: string,
-  input: unknown
+  input: unknown,
+  annotations?: Record<string, unknown> | null
 ): Promise<"user-approval" | undefined> {
   if (!toolName) return undefined;
 
-  // 1. Bash / Sandbox commands
+  // 1. Check MCP annotations for MCP-provided tools.
+  // MCP servers can declare tool behavior with annotations such as
+  // readOnlyHint, destructiveHint, idempotentHint, openWorldHint.
+  // Annotations are untrusted server-provided hints but should be combined
+  // with deterministic controls such as tool allowlists, scoped credentials,
+  // and our own toolApproval policy.
+  const annots = (annotations || {}) as Record<string, unknown>;
+  const readOnly = Boolean(annots.readOnlyHint);
+  const destructive = Boolean(annots.destructiveHint);
+  const idempotent = Boolean(annots.idempotentHint);
+  const openWorld = Boolean(annots.openWorldHint);
+
+  // readOnlyHint: server asserts the tool is read-only; skip approval
+  if (readOnly) {
+    return undefined;
+  }
+  // destructiveHint: server asserts the tool destroys data; require approval
+  if (destructive) {
+    return "user-approval";
+  }
+  // idempotentHint === false combined with destructiveHint: non-idempotent
+  // destructive operations require approval even if destructiveHint alone
+  // might not.
+  if (destructive && !idempotent) {
+    return "user-approval";
+  }
+    // openWorldHint: tool interacts with external systems outside our control;
+    // require approval.
+    if (openWorld === true) {
+      return "user-approval";
+    }
+
   if (
     toolName === "bash" ||
     toolName === "projectBash" ||

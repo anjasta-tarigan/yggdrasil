@@ -123,6 +123,36 @@ export async function POST(req: Request) {
      * tools and then produce structured output from the results.
      */
     outputSchema?: Record<string, unknown>;
+    /**
+     * Model sampling settings passed through to the provider. Sampling
+     * parameters control randomness and creativity of generation.
+     */
+    temperature?: number;
+    topP?: number;
+    topK?: number;
+    presencePenalty?: number;
+    frequencyPenalty?: number;
+    seed?: number;
+    /**
+     * Stop sequences: the model stops generating when one of these strings
+     * is produced.
+     */
+    stopSequences?: string[];
+    /**
+     * Request-level settings: retries, timeouts, and headers.
+     */
+    maxRetries?: number;
+    timeout?: number | { totalMs?: number; stepMs?: number; firstChunkMs?: number; chunkMs?: number; toolMs?: number; tools?: Record<string, number> };
+    headers?: Record<string, string>;
+    /**
+     * Telemetry context filtering: selectively include runtime context and
+     * tool context properties in telemetry integrations, reducing exposure
+     * of sensitive data.
+     */
+    telemetry?: {
+      includeRuntimeContext?: Record<string, boolean>;
+      includeToolsContext?: Record<string, Record<string, boolean>>;
+    };
   };
   try {
     body = await req.json();
@@ -664,6 +694,40 @@ export async function POST(req: Request) {
       // get reasoning via this top-level parameter.
       reasoning: reasoningEffort,
       providerOptions,
+      // Telemetry context filtering: only send selected runtime context and
+      // tool context properties to telemetry integrations, reducing exposure
+      // of sensitive data (API keys, user IDs, etc.).
+      ...(body.telemetry ? {
+        telemetry: {
+          includeRuntimeContext: body.telemetry.includeRuntimeContext,
+          includeToolsContext: body.telemetry.includeToolsContext,
+        },
+      } : {}),
+      // Model sampling settings passed through to the provider.
+      temperature: body.temperature,
+      topP: body.topP,
+      topK: body.topK,
+      presencePenalty: body.presencePenalty,
+      frequencyPenalty: body.frequencyPenalty,
+      seed: body.seed,
+      // Stop sequences: model stops generating when one of these strings
+      // is produced.
+      ...(body.stopSequences ? { stopSequences: body.stopSequences } : {}),
+      // Request-level settings: retries, timeouts, and headers.
+      maxRetries: body.maxRetries ?? 2,
+      ...(typeof body.timeout === "object"
+        ? {
+            timeout: {
+              totalMs: body.timeout.totalMs,
+              stepMs: body.timeout.stepMs,
+              firstChunkMs: body.timeout.firstChunkMs,
+              chunkMs: body.timeout.chunkMs,
+              toolMs: body.timeout.toolMs,
+              tools: body.timeout.tools,
+            },
+          }
+        : {}),
+      ...(body.headers ? { headers: body.headers } : {}),
       // Structured output: when the client provides an outputSchema, the
       // model generates typed, schema-validated data (e.g. code artifacts,
       // data tables) alongside or instead of free-form text. Combined with
@@ -730,7 +794,7 @@ export async function POST(req: Request) {
       // tool froze safe calls like parallel-search__web_search in
       // approval-requested forever.
       toolApproval: async ({ toolCall }) => {
-        return evaluateToolApproval(toolCall.toolName, toolCall.input);
+        return evaluateToolApproval(toolCall.toolName as string, toolCall.input);
       },
       // HMAC-sign tool-approval requests so the server can verify that
       // approval responses replayed by the client were actually issued by

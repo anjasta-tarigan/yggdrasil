@@ -8,6 +8,7 @@ export const host_info = tool({
   description:
     "Diagnostic tool to inspect the host system environment, hardware resources (CPU, Memory, Uptime), OS platform, and availability of installed modern CLI tools (eza, fd, ripgrep, zoxide, fzf).",
   inputSchema: z.object({}),
+  strict: true,
   execute: async () => {
     const tools = await probeCliCapabilities();
     const totalMemMb = Math.round(os.totalmem() / (1024 * 1024));

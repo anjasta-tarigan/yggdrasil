@@ -42,6 +42,7 @@ export const memory_note_create = tool({
       .optional()
       .describe("Optional short tags for categorization"),
   }),
+  strict: true,
   execute: async ({ content, ttlMinutes, tags }) => {
     const id = await addWorkingMemory({
       content,
@@ -73,6 +74,7 @@ export const memory_fact_store = tool({
       .optional()
       .describe("Optional tags, e.g. ['preference'], ['project'], ['procedural_rule']"),
   }),
+  strict: true,
   execute: async ({ content, importance, tags }) => {
     const embedding = await generateEmbedding(content);
     const id = await addSemanticMemory({
@@ -103,6 +105,7 @@ export const memory_search = tool({
       .default(5)
       .describe("Maximum number of memories to return"),
   }),
+  strict: true,
   execute: async ({ query, limit }) => {
     const results = await hybridMemorySearch(query, { limit });
     return {
@@ -123,6 +126,7 @@ export const memory_note_delete = tool({
   inputSchema: z.object({
     id: z.string().describe("The working-memory note id returned by memory_note_create"),
   }),
+  strict: true,
   execute: async ({ id }) => {
     const deleted = await deleteWorkingMemory(id);
     return { id, deleted };
