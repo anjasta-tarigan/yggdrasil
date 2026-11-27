@@ -97,15 +97,14 @@ describe("getDefaultModel", () => {
       version: 1,
       providers: [
         {
-          id: "deepseek-web",
+          id: "web-provider-1",
           kind: "web-session",
-          preset: "deepseek-web",
-          name: "DeepSeek Web",
-          baseUrl: "https://chat.deepseek.com",
+          name: "Web Provider",
+          baseUrl: "https://chat.example.com",
           models: [
             {
-              modelId: "deepseek-chat",
-              displayName: "DeepSeek Chat",
+              modelId: "web-chat",
+              displayName: "Web Chat",
               isDefault: true,
               capabilities: {
                 contextWindow: null,

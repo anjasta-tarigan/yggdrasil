@@ -16,13 +16,8 @@ import {
 import {
   getProviderById,
   resolveApiKey,
-  ProviderConfigError,
 } from "@/lib/ai/provider-config/store";
-import type { ProviderEntry } from "@/lib/ai/provider-config/schema";
 import { decodeModelRef } from "@/lib/settings";
-import { env, refreshEnv } from "@/env";
-import { ERROR_MAPPING } from "@/lib/ai/web-provider/adapter";
-import { getWebSession } from "@/lib/ai/web-provider/session-store";
 import { chatTools } from "@/lib/ai/tools";
 import { SubagentResultSchema, type SubagentResult } from "@/lib/ai/tools/subagent-result";
 import { createSandboxTools } from "@/lib/sandbox/host-sandbox";
@@ -91,38 +86,12 @@ export function buildSubagentTools(config: SubagentConfig): ToolSet {
  * baseUrl/key/kind); a MISSING PROVIDER degrades to the default model
  * entry rather than throwing, matching the pre-registry env-fallback.
  */
-/**
- * Resolves the verified session for a web-session provider, enforcing the
- * operator kill switch first (Spec §11.2). A subagent must not reach a
- * web-session model while `YGGDRASIL_ENABLE_EXPERIMENTAL_WEB_PROVIDERS` is
- * off, and must not load the session secret in that case — the same ordering
- * the chat route enforces. Reads the flag through `refreshEnv()` under test so
- * a suite can flip it without re-importing this module.
- */
-async function resolveWebSessionOrThrow(providerId: string) {
-  const currentEnv = env.NODE_ENV === "test" ? refreshEnv() : env;
-  if (!currentEnv.YGGDRASIL_ENABLE_EXPERIMENTAL_WEB_PROVIDERS) {
-    throw new Error(ERROR_MAPPING.feature_disabled.message);
-  }
-  const session = await getWebSession(providerId);
-  if (!session || session.status !== "verified") {
-    throw new Error(
-      "DeepSeek Web session expired or was rejected. Re-import the session token to continue."
-    );
-  }
-  return session;
-}
-
 export async function resolveModel(config: SubagentConfig) {
   const { providerId, modelId } = decodeModelRef(config.model?.trim() ?? null);
 
   if (modelId) {
     const entry = await getProviderById(providerId);
     if (entry) {
-      if (entry.kind === "web-session") {
-        const session = await resolveWebSessionOrThrow(entry.id);
-        return await chatModelForEntry(modelId, entry, undefined, session);
-      }
       const apiKey =
         entry.kind === "ollama" || entry.kind === "gguf-model"
           ? undefined
@@ -145,10 +114,6 @@ export async function resolveModel(config: SubagentConfig) {
       "No default model configured — add a provider and model in Settings → Providers."
     );
   }
-  if (def.provider.kind === "web-session") {
-    const session = await resolveWebSessionOrThrow(def.provider.id);
-    return await chatModelForEntry(def.model.modelId, def.provider, undefined, session);
-  }
   const apiKey =
     def.provider.kind === "ollama" || def.provider.kind === "gguf-model"
       ? undefined
@@ -160,67 +125,12 @@ export async function resolveModel(config: SubagentConfig) {
   );
 }
 
-/**
- * The registry provider a subagent's model resolves against: the ref's
- * provider when it names one, otherwise the default model's provider. Returns
- * null when neither is determinable (an unreadable registry, or an unknown
- * ref with no default) — the caller lets `resolveModel` report that.
- */
-async function resolveTargetProvider(
-  config: SubagentConfig
-): Promise<ProviderEntry | null> {
-  const { providerId, modelId } = decodeModelRef(config.model?.trim() ?? null);
-  if (modelId) {
-    try {
-      const entry = await getProviderById(providerId);
-      if (entry) return entry;
-    } catch (error) {
-      if (!(error instanceof ProviderConfigError)) throw error;
-      return null;
-    }
-  }
-  try {
-    const def = await getDefaultModelEntry();
-    return def?.provider ?? null;
-  } catch (error) {
-    if (!(error instanceof ProviderConfigError)) throw error;
-    return null;
-  }
-}
-
-/**
- * B6: a subagent runs on `ToolLoopAgent` with `Output.object` (structured output)
- * and optional tools, neither of which DeepSeek Web supports — such a subagent
- * fails on its first turn. A config that targets a web-session provider is
- * structurally unserviceable.
- */
-async function isUnserviceableWebSessionSubagent(
-  config: SubagentConfig
-): Promise<boolean> {
-  const provider = await resolveTargetProvider(config);
-  return provider?.kind === "web-session";
-}
-
-function webSessionSubagentError(
-  config: SubagentConfig,
-  providerName: string
-): Error {
-  return new Error(
-    `Subagent "${config.name}" targets web-session provider "${providerName}", which cannot run subagents: DeepSeek Web supports neither tool calling nor structured output. Choose a model from an API provider.`
-  );
-}
-
 /** Build a ToolLoopAgent from a stored config. */
 export async function buildSubagent(
   config: SubagentConfig,
   runtimeContext?: Record<string, unknown>,
   callOptions?: Record<string, unknown>,
 ): Promise<ToolLoopAgent> {
-  const targetProvider = await resolveTargetProvider(config);
-  if (targetProvider?.kind === "web-session") {
-    throw webSessionSubagentError(config, targetProvider.name);
-  }
-
   const tools = buildSubagentTools(config);
   // Provide execution aliases so code models trained on "shell" or "exec" succeed
   if (tools.bash) {
@@ -461,17 +371,6 @@ export async function buildSubagentToolsForChat(): Promise<
     tool: ReturnType<typeof buildSubagentTool>["tool"];
   }> = [];
   for (const config of enabled) {
-    // B6: never register a delegation tool that is guaranteed to fail — a
-    // tool-running subagent on a web-session provider throws on its first
-    // turn (buildSubagent enforces the same rule).
-    if (await isUnserviceableWebSessionSubagent(config)) {
-      syslog(
-        "warn",
-        "subagents",
-        `Skipping enabled subagent "${config.name}": its model resolves to a web-session provider, which cannot run subagents with tools`
-      );
-      continue;
-    }
     const built = buildSubagentTool(config);
     if (!built.name) {
       syslog(

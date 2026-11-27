@@ -15,7 +15,7 @@ export interface InferredModelCapabilities {
 /**
  * Built-in capability inference for recognized model families.
  * Serves as an authoritative fallback when upstream metadata (/models) is
- * missing context limits (like standard OpenAI or DeepSeek APIs) and
+ * missing context limits (like standard OpenAI APIs) and
  * models.dev catalog is either offline or does not list the model yet.
  */
 export function inferKnownModelCapabilities(
@@ -23,32 +23,6 @@ export function inferKnownModelCapabilities(
 ): InferredModelCapabilities | null {
   if (!modelId) return null;
   const id = modelId.toLowerCase();
-
-  // DeepSeek V4 (1M context, 384k max output)
-  if (id.includes("deepseek") && (id.includes("v4") || id.includes("-v4"))) {
-    return {
-      contextWindow: 1_000_000,
-      maxOutputTokens: 384_000,
-      supportsReasoning: true,
-      supportsToolCalls: true,
-      inputModalities: ["text"],
-      outputModalities: ["text"],
-    };
-  }
-
-  // DeepSeek V3 / R1 / chat / coder (128k context, 32k / 64k output)
-  if (id.includes("deepseek")) {
-    const isReasoning =
-      id.includes("r1") || id.includes("reasoner") || id.includes("thinking");
-    return {
-      contextWindow: 128_000,
-      maxOutputTokens: isReasoning ? 32_000 : 8_192,
-      supportsReasoning: isReasoning,
-      supportsToolCalls: true,
-      inputModalities: ["text"],
-      outputModalities: ["text"],
-    };
-  }
 
   // Poolside / Laguna (1M context: 1,048,576, 131k output)
   if (id.includes("laguna") || id.includes("poolside")) {

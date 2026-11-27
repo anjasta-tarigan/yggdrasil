@@ -21,14 +21,6 @@ import {
   ProviderConfigError,
 } from "@/lib/ai/provider-config/store";
 import type { ModelEntry } from "@/lib/ai/provider-config/schema";
-import { getWebSession } from "@/lib/ai/web-provider/session-store";
-import { flattenWebProviderHistory } from "@/lib/ai/web-provider/language-model";
-import {
-  isWebSessionStale,
-  webSessionFeatureDisabledResponse,
-  webSessionRequiredResponse,
-  webSessionStaleResponse,
-} from "@/lib/ai/web-provider/chat-responses";
 import { decodeModelRef } from "@/lib/settings";
 import { chatTools } from "@/lib/ai/tools";
 import { createGetDeviceLocationTool } from "@/lib/ai/tools/location";
@@ -155,11 +147,7 @@ export async function POST(req: Request) {
   let resolvedModelId: string;
   let resolvedModelEntry: ModelEntry | undefined;
   let resolvedProviderName: string | undefined;
-  let resolved: Awaited<ReturnType<typeof chatModelForEntry>>;  // Spec §7.2 (B5): a web-session provider is text-only — tools must not be
-  // sent, and history tool/reasoning parts are flattened to text before the
-  // model sees them. Tracked here so the tool merge below can suppress them
-  // without touching any other provider's path.
-  let isWebSessionProvider = false;
+  let resolved: Awaited<ReturnType<typeof chatModelForEntry>>;
   try {
     if (model) {
       const { modelId, providerId } = decodeModelRef(model);
@@ -184,46 +172,27 @@ export async function POST(req: Request) {
       resolvedModelId = modelId;
       resolvedModelEntry = foundModel;
       resolvedProviderName = provider.name;
-      // Web-session providers (DeepSeek Web) authenticate with a
-      // browser-captured session, not an API key: resolve no key and gate on
-      // a verified session instead. A missing/expired session is an
-      // actionable 401 — never a silent empty stream. On success the request
-      // continues down the ordinary tool/context/persistence path.
-      if (provider.kind === "web-session") {
-        const featureDisabled = webSessionFeatureDisabledResponse();
-        if (featureDisabled) return featureDisabled;
-        const session = await getWebSession(provider.id);
-        if (!session || session.status !== "verified") {
-          return webSessionRequiredResponse();
-        }
-        if (isWebSessionStale(session)) {
-          return webSessionStaleResponse();
-        }
-        isWebSessionProvider = true;
-        resolved = await chatModelForEntry(modelId, provider, undefined, session);
-      } else {
-        const apiKey =
-          provider.kind === "ollama" || provider.kind === "gguf-model"
-            ? undefined
-            : await resolveApiKey(provider);
-        // Spec §6: a missing key is a named, actionable error — never a
-        // generic upstream auth failure.
-        if (
-          provider.kind !== "ollama" &&
-          provider.kind !== "gguf-model" &&
-          provider.apiKeyEnv &&
-          !apiKey
-        ) {
-          return new Response(
-            `API key not set for ${provider.name} (${provider.apiKeyEnv})`,
-            {
-              status: 400,
-              headers: { "Content-Type": "text/plain; charset=utf-8" },
-            }
-          );
-        }
-        resolved = await chatModelForEntry(modelId, provider, apiKey);
+      const apiKey =
+        provider.kind === "ollama" || provider.kind === "gguf-model"
+          ? undefined
+          : await resolveApiKey(provider);
+      // Spec §6: a missing key is a named, actionable error — never a
+      // generic upstream auth failure.
+      if (
+        provider.kind !== "ollama" &&
+        provider.kind !== "gguf-model" &&
+        provider.apiKeyEnv &&
+        !apiKey
+      ) {
+        return new Response(
+          `API key not set for ${provider.name} (${provider.apiKeyEnv})`,
+          {
+            status: 400,
+            headers: { "Content-Type": "text/plain; charset=utf-8" },
+          }
+        );
       }
+      resolved = await chatModelForEntry(modelId, provider, apiKey);
     } else {
       const def = await getDefaultModelEntry();
       if (!def) {
@@ -238,46 +207,25 @@ export async function POST(req: Request) {
       resolvedModelId = def.model.modelId;
       resolvedModelEntry = def.model;
       resolvedProviderName = def.provider.name;
-      // Same web-session gate as the explicit-model branch: a web-session
-      // default model must not fall through to API-key resolution.
-      if (def.provider.kind === "web-session") {
-        const featureDisabled = webSessionFeatureDisabledResponse();
-        if (featureDisabled) return featureDisabled;
-        const session = await getWebSession(def.provider.id);
-        if (!session || session.status !== "verified") {
-          return webSessionRequiredResponse();
-        }
-        if (isWebSessionStale(session)) {
-          return webSessionStaleResponse();
-        }
-        isWebSessionProvider = true;
-        resolved = await chatModelForEntry(
-          def.model.modelId,
-          def.provider,
-          undefined,
-          session
+      const apiKey =
+        def.provider.kind === "ollama" || def.provider.kind === "gguf-model"
+          ? undefined
+          : await resolveApiKey(def.provider);
+      if (
+        def.provider.kind !== "ollama" &&
+        def.provider.kind !== "gguf-model" &&
+        def.provider.apiKeyEnv &&
+        !apiKey
+      ) {
+        return new Response(
+          `API key not set for ${def.provider.name} (${def.provider.apiKeyEnv})`,
+          {
+            status: 400,
+            headers: { "Content-Type": "text/plain; charset=utf-8" },
+          }
         );
-      } else {
-        const apiKey =
-          def.provider.kind === "ollama" || def.provider.kind === "gguf-model"
-            ? undefined
-            : await resolveApiKey(def.provider);
-        if (
-          def.provider.kind !== "ollama" &&
-          def.provider.kind !== "gguf-model" &&
-          def.provider.apiKeyEnv &&
-          !apiKey
-        ) {
-          return new Response(
-            `API key not set for ${def.provider.name} (${def.provider.apiKeyEnv})`,
-            {
-              status: 400,
-              headers: { "Content-Type": "text/plain; charset=utf-8" },
-            }
-          );
-        }
-        resolved = await chatModelForEntry(def.model.modelId, def.provider, apiKey);
       }
+      resolved = await chatModelForEntry(def.model.modelId, def.provider, apiKey);
     }
   } catch (err) {
     if (err instanceof ProviderConfigError) {
@@ -470,11 +418,7 @@ export async function POST(req: Request) {
       tools[capability] = mcp.tools[capability] as ToolSet[typeof capability];
     }
   }
-  // Spec §7.2 (B5): the web-session protocol is text-only, so sending function
-  // definitions would advertise tools the provider can never call. Suppress
-  // the toolset for that request only; every other provider keeps the full set
-  // byte-identical.
-  const modelTools: ToolSet = isWebSessionProvider ? {} : tools;
+  const modelTools: ToolSet = tools;
 
   // Resolve capability fallbacks via known model heuristics when not explicitly
   // configured in the registry document (e.g. unconfigured context limits).
@@ -703,14 +647,7 @@ export async function POST(req: Request) {
       model: resolved,
       instructions: fullSystemPrompt,
       maxOutputTokens: rawBudgetResult.effectiveMaxOutputTokens,
-      // Spec §7.2 (B5): a web-session provider is text-only — flatten the
-      // history's tool/reasoning parts into transcript text so a chat that
-      // used tools before switching stays usable. Binary attachments are left
-      // in place; the adapter rejects them with an actionable
-      // unsupported_protocol naming the part type, never a silent drop.
-      messages: isWebSessionProvider
-        ? (flattenWebProviderHistory(modelMessages) as typeof modelMessages)
-        : modelMessages,
+      messages: modelMessages,
       tools: modelTools,
       providerOptions,
       // Resumable streams: DO NOT pass abortSignal: req.signal here.

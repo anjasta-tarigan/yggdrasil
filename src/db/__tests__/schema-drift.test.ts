@@ -302,26 +302,6 @@ describe("Schema drift — init.ts DDL vs schema.ts Drizzle schema", () => {
       .run();
     const [pm] = db.select().from(schema.projectMessages).all();
     expect(pm.role).toBe("assistant");
-
-    // --- web_provider_sessions ---
-    db.insert(schema.webProviderSessions)
-      .values({
-        id: "wps-1",
-        providerId: "deepseek-web",
-        encryptedPayload: "enc:v1:test",
-        status: "verified",
-        lastCheckedAt: now,
-        lastFailureCode: null,
-        userAgentMode: "browser",
-        capturedAt: now,
-        sessionVersion: 1,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
-    const [wps] = db.select().from(schema.webProviderSessions).all();
-    expect(wps.providerId).toBe("deepseek-web");
-    expect(wps.userAgentMode).toBe("browser");
   });
 
   it("CHECK constraints reject invalid importance values", () => {

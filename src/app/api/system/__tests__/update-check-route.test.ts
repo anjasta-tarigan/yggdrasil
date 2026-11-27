@@ -135,8 +135,7 @@ describe("GET & POST /api/system/update-check", () => {
 
   it("POST allows a Bearer-authenticated caller with no Origin (non-browser client)", async () => {
     // A CLI or remote-management client has no Origin to send; its shared-secret
-    // auth proves intent, so the CSRF check is skipped for it. Parity with the
-    // web-providers guard.
+    // auth proves intent, so the CSRF check is skipped for it.
     vi.stubEnv("APP_SECRET", "test-secret-at-least-32-chars-long-12345");
     checkLatestVersionMock.mockResolvedValueOnce({
       current: "0.1.0",

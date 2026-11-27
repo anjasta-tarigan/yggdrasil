@@ -34,7 +34,6 @@ import { Switch } from "@/components/ui/switch";
 import { useDeviceLocation } from "@/hooks/use-device-location";
 import { formatTokenCount } from "@/components/settings/model-form";
 import { ModelBrowserDialog } from "@/components/settings/model-browser-dialog";
-import { ExperimentalWebProvidersSection } from "@/components/settings/experimental-web-providers-section";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   Alert,
@@ -399,8 +398,6 @@ export type ProviderTabProps = {
   addModel?: (providerId: string) => void;
   editModel?: (providerId: string, model: ModelEntry) => void;
   deleteModel?: (providerId: string, modelId: string) => void;
-  /** Asks the owner to re-read `providers` after a web-provider discovery. */
-  onProvidersChange?: () => void;
 };
 
 export function ProviderTab({
@@ -427,7 +424,6 @@ export function ProviderTab({
   addModel,
   editModel,
   deleteModel,
-  onProvidersChange,
 }: ProviderTabProps) {
   // Destructive deletes need a confirm step: removing a provider takes every
   // model with it, so a misclick on the ghost trash icon is unrecoverable.
@@ -722,12 +718,6 @@ export function ProviderTab({
         {ollamaError && (
           <p className="text-destructive text-xs">{ollamaError}</p>
         )}
-
-        <ExperimentalWebProvidersSection
-          addModel={addModel}
-          onProvidersChange={onProvidersChange}
-          registryProviders={providers}
-        />
 
         {openaiFormOpen && (
           <div className="flex flex-col gap-4 rounded-lg border p-4">
