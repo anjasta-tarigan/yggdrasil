@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Document text extraction — PDF, DOCX, XLSX, PPTX**: the model can now read text
+  from Office documents and PDFs attached to chats. Extraction runs server-side
+  in `src/lib/ai/attachments.ts` using `pdf-parse`, `mammoth`, `xlsx`, and
+  `adm-zip` (no LibreOffice or system dependencies required). Extracted text is
+  merged into the conversation as `[Attached File: …]` markdown blocks, with a
+  25 MB size cap and graceful fallback that preserves the raw file part if
+  extraction fails or yields no text.
+
 ## [0.7.10] - 2026-11-07
 
 ### Fixed
