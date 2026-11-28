@@ -1,7 +1,14 @@
 import { withWorkflow } from "workflow/next";
 import type { NextConfig } from "next";
 
+// When YGGDRASIL_ELECTRON=1, Next.js emits `output: "standalone"`: a
+// self-contained server (.next/standalone/server.js + node_modules) that
+// Electron's main process spawns as the local app server. Off by default so
+// the web/CI build is unchanged.
+const isElectronBuild = process.env.YGGDRASIL_ELECTRON === "1";
+
 const nextConfig: NextConfig = {
+  ...(isElectronBuild ? { output: "standalone" } : {}),
   // Disable source maps in production to reduce 300-500MB of build memory.
   // Source maps add no runtime value in production; enable via env var if needed.
   productionBrowserSourceMaps: false,

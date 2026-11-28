@@ -8,6 +8,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Electron desktop wrapper**: `electron/` serves the production Next.js build
+  (standalone output) from Electron's main process on localhost, with window
+  controls, GitHub Release update checks/downloads via `electron-updater`,
+  external-link handling, and a user-selectable data directory (`~/.yggdrasil`
+  by default, parity with `install.sh` / `install.ps1`). Cross-platform
+  packaging via electron-builder (macOS DMG, Windows NSIS `.exe`, Linux Arch
+  `pacman`) with GitHub Actions publishing on releases. Scripts:
+  `pnpm electron:dev`, `pnpm electron:build`,
+  `scripts/setup-electron-secrets.sh` (configures GitHub release secrets;
+  empty defaults = free unsigned installers — users bypass SmartScreen /
+  Gatekeeper warnings manually).
+
+- **Website download button**: `site/` landing page now has an auto-detecting
+  desktop download card. It reads the user's OS from the browser, fetches the
+  latest release assets from the GitHub API, and serves the matching installer
+  (`.dmg` on macOS, `.exe` on Windows, `.pkg.tar.zst` on Linux). Falls back to
+  manual OS links if detection or the API fails.
+
 ### Fixed
 
 - **MCP OAuth discovery**: servers that don't publish RFC 9728 protected resource

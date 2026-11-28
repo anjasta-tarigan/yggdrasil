@@ -21,7 +21,11 @@
     "test:watch": "vitest",
     "test:evals": "vitest run --project unit evals",
     "eval:harness": "tsx evals/harness/cli.ts",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "electron:compile": "tsc -p electron/tsconfig.build.json",
+    "electron": "electron dist/electron/main.js",
+    "electron:dev": "node scripts/electron-dev.mjs",
+    "electron:build": "node scripts/electron-build.mjs"
   },
   "dependencies": {
     "@ai-sdk/code-mode": "^1.0.140",
@@ -61,6 +65,7 @@
     "d3-scale-chromatic": "^3.1.0",
     "d3-selection": "^3.0.0",
     "drizzle-orm": "0.45.2",
+    "electron-updater": "^6.8.11",
     "embla-carousel-react": "^8.6.0",
     "fflate": "^0.8.3",
     "firecrawl-aisdk": "^0.12.0",
@@ -107,6 +112,8 @@
     "@vitejs/plugin-react": "^6.1.0",
     "@workflow/vitest": "5.0.0-beta.50",
     "drizzle-kit": "0.31.11",
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "16.3.2",
     "jsdom": "^30.0.1",
