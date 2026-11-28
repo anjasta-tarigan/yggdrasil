@@ -46,6 +46,9 @@ jobs:
           CSC_LINK: ${{ env.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ env.CSC_KEY_PASSWORD }}
           NODE_OPTIONS: --max-old-space-size=6144
+          # Disable -Werror=comment so node-liblzma's native rebuild
+          # compiles with newer Node.js headers (// \ in v8-internal.h).
+          CXXFLAGS: -Wno-error=comment
 
       - uses: actions/upload-artifact@v4
         with:
@@ -75,6 +78,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NODE_OPTIONS: --max-old-space-size=6144
+          # Disable -Werror=comment so node-liblzma's native rebuild
+          # compiles with newer Node.js headers (// \ in v8-internal.h).
+          CXXFLAGS: -Wno-error=comment
 
       - uses: actions/upload-artifact@v4
         with:
