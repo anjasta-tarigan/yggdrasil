@@ -1,0 +1,70 @@
+{
+  "appId": "dev.yggdrasil.desktop",
+  "productName": "Yggdrasil",
+  "author": "SLT Developer",
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/electron/**/*",
+    "node_modules/**/*",
+    "!node_modules/.cache/**",
+    "!node_modules/.bin/**",
+    "!node_modules/playwright/**",
+    "!node_modules/playwright-core/**",
+    "!node_modules/@playwright/**",
+    "!node_modules/vitest/**",
+    "!node_modules/@vitest/**",
+    "!node_modules/jsdom/**",
+    "!node_modules/drizzle-kit/**",
+    "!node_modules/@tailwindcss/**",
+    "!node_modules/tailwindcss/**",
+    "!node_modules/next/**",
+    "!node_modules/oniguruma/**",
+    "!node_modules/onnxruntime-node/**",
+    "!node_modules/sqlite-vec/**"
+  ],
+  "extraResources": [
+    { "from": ".next/standalone", "to": "standalone", "filter": ["**/*"] }
+  ],
+  "extraMetadata": {},
+  "publish": {
+    "provider": "github",
+    "owner": "anjasta-tarigan",
+    "repo": "yggdrasil"
+  },
+  "mac": {
+    "target": [
+      { "target": "dmg", "arch": ["arm64", "x64"] }
+    ],
+    "artifactName": "${productName}-${version}-${arch}.${ext}",
+    "hardenedRuntime": true,
+    "gatekeeperAssess": false,
+    "notarize": false
+  },
+  "win": {
+    "target": [
+      { "target": "nsis", "arch": ["x64"] }
+    ],
+    "artifactName": "${productName}-${version}-${arch}.${ext}",
+    "publisherDisplayName": "SLT Developer"
+  },
+  "linux": {
+    "target": [
+      { "target": "pacman", "arch": ["x64", "arm64"] }
+    ],
+    "artifactName": "${productName}-${version}-${arch}.${ext}",
+    "category": "Network",
+    "description": "Yggdrasil — local AI harness desktop app",
+    "depends": [
+      "gtk3",
+      "libnotify",
+      "nss",
+      "libxss",
+      "libxtst",
+      "xdg-utils",
+      "at-spi2-core",
+      "libatspi2.0-0"
+    ]
+  }
+}

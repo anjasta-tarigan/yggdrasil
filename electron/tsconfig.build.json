@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "../dist/electron",
+    "rootDir": "."
+  },
+  "include": ["main.ts", "preload.ts", "shared/contract.ts", "shared/port.ts"]
+}

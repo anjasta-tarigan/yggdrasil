@@ -789,3 +789,178 @@ main > section:last-of-type {
     bottom: 1rem;
   }
 }
+
+/* ------------------------------------------------------------ desktop download */
+
+.desktop-download {
+  border-top: none;
+}
+
+.download-card {
+  max-width: var(--measure-wide);
+  margin: 0 auto;
+  background: var(--spruce-800);
+  border: 1.5px solid var(--rule-strong);
+  border-radius: var(--radius);
+  padding: clamp(2rem, 4vw, 3rem);
+  text-align: center;
+}
+
+.download-badge {
+  display: flex;
+  justify-content: center;
+  gap: 0.6rem;
+  margin-bottom: 1.6rem;
+}
+
+.chip {
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--birch-dim);
+  background: var(--spruce-900);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  padding: 0.35rem 0.9rem;
+  cursor: default;
+  transition: all 0.15s ease;
+}
+
+.chip.active {
+  color: var(--birch);
+  border-color: var(--ember);
+  background: rgba(225, 154, 68, 0.12);
+}
+
+.download-detecting,
+.download-chosen,
+.download-fallback {
+  margin-bottom: 1.4rem;
+}
+
+.download-detecting {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  justify-content: center;
+  color: var(--birch-dim);
+  font-size: 0.95rem;
+}
+
+.detect-spinner {
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 2px solid var(--rule);
+  border-top-color: var(--ember);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.download-chosen p {
+  color: var(--birch-dim);
+  font-size: 0.95rem;
+  margin-bottom: 1.1rem;
+}
+
+.download-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--spruce-950);
+  background: var(--ember);
+  border: none;
+  border-radius: var(--radius);
+  padding: 0.95rem 2rem;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.download-btn:hover {
+  background: var(--birch);
+}
+
+.download-btn:active {
+  transform: translateY(1px);
+}
+
+.download-btn::after {
+  content: "";
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid var(--spruce-950);
+  margin-left: 0.4rem;
+}
+
+.download-fallback p {
+  color: var(--birch-dim);
+  font-size: 0.95rem;
+  margin-bottom: 0.9rem;
+}
+
+.manual-links {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.manual-link {
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--birch-dim);
+  background: var(--spruce-900);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 0.55rem 1rem;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.manual-link:hover {
+  color: var(--birch);
+  border-color: var(--rule-strong);
+}
+
+.download-note {
+  margin-top: 1.4rem;
+  font-size: 0.86rem;
+  color: var(--birch-dim);
+  max-width: var(--measure);
+  margin-left: auto;
+  margin-right: auto;
+  line-height: 1.5;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 640px) {
+  .download-card {
+    padding: 1.5rem 1rem;
+  }
+  .chip {
+    font-size: 0.8rem;
+    padding: 0.3rem 0.75rem;
+  }
+}
+

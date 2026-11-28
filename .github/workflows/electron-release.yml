@@ -1,0 +1,86 @@
+name: Build & publish Electron desktop installers
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.x"
+          cache: "pnpm"
+      - run: corepack enable pnpm && pnpm install --frozen-lockfile
+      # macOS code signing via GitHub secrets (best effort; unsigned if not set).
+      # electron-builder auto-discovers a signing identity from the keychain when
+      # CSC_LINK / CSC_KEY_PASSWORD are not provided.
+      - run: >-
+          pnpm electron:build --publish=always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yggdrasil-macos
+          path: release/*.dmg
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.x"
+          cache: "pnpm"
+      - run: corepack enable pnpm && pnpm install --frozen-lockfile
+      # Decode the Windows Authenticode certificate (.p12) from a base64 secret
+      # into a temp file, then point CSC_LINK at it so electron-builder signs
+      # the NSIS .exe installer. Unsigned if the secret is absent.
+      - run: |
+          if ("${{ secrets.CSC_LINK }}" -ne "") {
+            [System.IO.File]::WriteAllBytes(
+              "$env:RUNNER_TEMP/code-sign.p12",
+              [System.Convert]::FromBase64String("${{ secrets.CSC_LINK }}")
+            )
+            $env:CSC_LINK = "$env:RUNNER_TEMP/code-sign.p12"
+            $env:CSC_KEY_PASSWORD = "${{ secrets.CSC_KEY_PASSWORD }}"
+          }
+        shell: pwsh
+      - run: >-
+          pnpm electron:build --publish=always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_LINK: ${{ env.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ env.CSC_KEY_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yggdrasil-windows
+          path: release/*.exe
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.x"
+          cache: "pnpm"
+      - run: corepack enable pnpm && pnpm install --frozen-lockfile
+      # electron-builder on Linux needs these for packaging.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfuse2 fuse3 fakeroot
+      - run: >-
+          pnpm electron:build --publish=always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yggdrasil-linux
+          path: release/**
