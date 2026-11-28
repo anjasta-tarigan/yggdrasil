@@ -48,7 +48,7 @@ if (buildResult.status !== 0) {
 }
 
 // 2. Compile the Electron main/preload processes.
-const compileResult = spawnSync(process.execPath, [TSC, "-p", "electron/tsconfig.build.json"], {
+const compileResult = spawnSync(TSC, ["-p", "electron/tsconfig.build.json"], {
   stdio: "inherit",
   env: process.env,
   cwd: ROOT,
@@ -73,7 +73,7 @@ if (!fs.existsSync(standaloneEntry)) {
   process.exit(1);
 }
 
-const packResult = spawnSync(process.execPath, [ELECTRON_BUILDER, ...buildArgs], {
+const packResult = spawnSync(ELECTRON_BUILDER, ...buildArgs, {
   stdio: "inherit",
   env: process.env,
   cwd: ROOT,
