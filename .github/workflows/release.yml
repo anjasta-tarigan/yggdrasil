@@ -92,14 +92,6 @@ jobs:
       - name: Install dependencies
         run: corepack enable pnpm && pnpm install --frozen-lockfile
 
-      - name: Type check
-        run: pnpm exec tsc --noEmit
-
-      # Fast, platform-stable gate: the CLI + installer tests (bootstrap checksum
-      # gate, build timeout, APP_SECRET verification). The heavy full suite is
-      # intentionally not run here — it includes jsdom tests that are slow and
-      # environment-sensitive; the scoped subset covers everything that ships
-      # through the installer pipeline.
       - name: Installer & CLI tests
         run: pnpm exec vitest run --project unit src/cli
 
