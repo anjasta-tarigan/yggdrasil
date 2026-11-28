@@ -5,6 +5,10 @@ on:
     types: [published]
   workflow_dispatch:
 
+# contents: write is required to upload installer assets to the GitHub Release.
+permissions:
+  contents: write
+
 jobs:
   build-windows:
     runs-on: windows-latest
