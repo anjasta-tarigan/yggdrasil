@@ -125,6 +125,7 @@
   "type": "module",
   "packageManager": "pnpm@11.22.0",
   "optionalDependencies": {
-    "onnxruntime-node": "^1.29.0"
+    "onnxruntime-node": "^1.29.0",
+    "node-liblzma": "^2.2.0"
   }
 }
