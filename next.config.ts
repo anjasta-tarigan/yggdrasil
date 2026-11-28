@@ -34,17 +34,8 @@ const nextConfig: NextConfig = {
     "posthog-node",
     // pkce-challenge has package exports that don't match Turbopack conditions.
     "pkce-challenge",
-    // AI SDK harness packages depend on Node.js modules — externalize.
-    "@ai-sdk/harness",
-    "@ai-sdk/harness-cline",
-    "@ai-sdk/sandbox-just-bash",
-    // Node.js built-in modules used by AI SDK harness packages — externalize.
-    "node:sqlite",
-    "node:path",
-    "node:fs",
-    "node:crypto",
-    "node:child_process",
-    "node:fs/promises",
+    // AI SDK packages depend on Node.js modules — externalize all of them.
+    "@ai-sdk/*",
     // Dev-only packages — exclude from the production bundle.
     "vitest",
     "@testing-library/*",
@@ -53,6 +44,16 @@ const nextConfig: NextConfig = {
   experimental: {
     cpus: 1,
     turbopackMemoryEviction: "full",
+    turbo: {
+      rules: {
+        'node:sqlite': { type: 'external' },
+        'node:path': { type: 'external' },
+        'node:fs': { type: 'external' },
+        'node:crypto': { type: 'external' },
+        'node:child_process': { type: 'external' },
+        'node:fs/promises': { type: 'external' },
+      },
+    },
     optimizePackageImports: [
       "@phosphor-icons/react",
       "@xyflow/react",
