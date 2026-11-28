@@ -75,40 +75,17 @@ describe("RegistryDocumentSchema", () => {
   });
 });
 
-describe("ProviderEntrySchema web-session preset", () => {
+describe("ProviderEntrySchema web-session kind", () => {
   const webSessionEntry = {
-    id: "deepseek-web",
+    id: "web-provider-1",
     kind: "web-session",
-    preset: "deepseek-web",
-    name: "DeepSeek Web",
-    baseUrl: "https://chat.deepseek.com",
+    name: "Web Provider",
+    baseUrl: "https://chat.example.com",
     models: [],
   };
 
-  it("accepts web-session provider entry with preset deepseek-web", () => {
+  it("accepts web-session provider entry", () => {
     expect(ProviderEntrySchema.safeParse(webSessionEntry).success).toBe(true);
-  });
-
-  it("rejects deepseek-web preset when kind is not web-session", () => {
-    const parsed = ProviderEntrySchema.safeParse({
-      ...webSessionEntry,
-      kind: "openai-compatible",
-    });
-    expect(parsed.success).toBe(false);
-    if (!parsed.success) {
-      expect(parsed.error.issues).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ path: ["kind"] }),
-        ]),
-      );
-    }
-  });
-
-  it("rejects unknown preset values", () => {
-    expect(
-      ProviderEntrySchema.safeParse({ ...webSessionEntry, preset: "other" })
-        .success,
-    ).toBe(false);
   });
 
   it("rejects unknown kind values", () => {
@@ -121,8 +98,8 @@ describe("ProviderEntrySchema web-session preset", () => {
 
 describe("web-session models cannot be the default", () => {
   const model = (isDefault: boolean) => ({
-    modelId: "deepseek-chat",
-    displayName: "DeepSeek Chat",
+    modelId: "web-chat",
+    displayName: "Web Chat",
     isDefault,
     capabilities: {
       contextWindow: null,
@@ -135,11 +112,10 @@ describe("web-session models cannot be the default", () => {
     capabilitySources: {},
   });
   const webSessionProvider = {
-    id: "deepseek-web",
+    id: "web-provider-1",
     kind: "web-session",
-    preset: "deepseek-web",
-    name: "DeepSeek Web",
-    baseUrl: "https://chat.deepseek.com",
+    name: "Web Provider",
+    baseUrl: "https://chat.example.com",
     models: [model(true)],
   };
 
@@ -186,7 +162,6 @@ describe("web-session models cannot be the default", () => {
       ProviderEntrySchema.safeParse({
         ...webSessionProvider,
         kind: "openai-compatible",
-        preset: undefined,
         baseUrl: "https://api.example.com/v1",
         apiKeyEnv: "PROVIDER_EXAMPLE_API_KEY",
       }).success,

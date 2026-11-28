@@ -91,7 +91,8 @@ export function clearChatDeviceLocation(chatIds: string | string[]): void {
  */
 export async function reverseGeocode(
   latitude: number,
-  longitude: number
+  longitude: number,
+  deviceApiKey?: string
 ): Promise<ResolvedAddress | undefined> {
   const cacheKey = getGeoKey(latitude, longitude);
   const cached = reverseGeocodeCache.get(cacheKey);
@@ -101,11 +102,15 @@ export async function reverseGeocode(
 
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`;
+    const headers: Record<string, string> = {
+      "User-Agent": "Yggdrasil-Assistant/1.0",
+      Accept: "application/json",
+    };
+    if (deviceApiKey) {
+      headers["X-Device-Api-Key"] = deviceApiKey;
+    }
     const res = await secureFetch(url, {
-      headers: {
-        "User-Agent": "Yggdrasil-Assistant/1.0",
-        Accept: "application/json",
-      },
+      headers,
       timeoutMs: 4000,
     });
 

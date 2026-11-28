@@ -18,6 +18,7 @@
  */
 
 import {
+  generateText,
   isStepCount,
   streamText,
   type Instructions,
@@ -475,3 +476,39 @@ export function createHarnessLoop(options: HarnessLoopOptions) {
     },
   } as Parameters<typeof streamText>[0]);
 }
+
+/**
+ * Options for {@link executeHarnessGenerate} (and {@link createHarnessGenerateLoop}).
+ *
+ * Inherits all parameters from AI SDK `generateText` and adds an optional
+ * `onTimeoutError` interceptor hook.
+ */
+export type HarnessGenerateOptions = Parameters<typeof generateText>[0] & {
+  /**
+   * Invoked when a timeout error is detected during generateText execution.
+   */
+  onTimeoutError?: (error: DOMException, classification: string) => void;
+};
+
+/**
+ * Creates and executes a harness loop using `generateText()` instead of `streamText()`
+ * as a non-streaming alternative, with timeout interception and classification.
+ *
+ * @returns the `GenerateTextResult` from `generateText`.
+ */
+export async function executeHarnessGenerate(options: HarnessGenerateOptions) {
+  const { onTimeoutError, ...rest } = options;
+
+  try {
+    return await generateText(rest as Parameters<typeof generateText>[0]);
+  } catch (error) {
+    if (isTimeoutError(error)) {
+      const classification = classifyTimeoutError(error);
+      syslog("warn", "agent", `Timeout error detected in generateText: ${classification}`);
+      onTimeoutError?.(error, classification);
+    }
+    throw error;
+  }
+}
+
+export const createHarnessGenerateLoop = executeHarnessGenerate;

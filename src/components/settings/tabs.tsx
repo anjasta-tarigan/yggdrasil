@@ -7,6 +7,7 @@ import {
   CaretRight,
   Check,
   CheckCircle,
+  Cpu,
   Database,
   FileText,
   Headphones,
@@ -34,7 +35,6 @@ import { Switch } from "@/components/ui/switch";
 import { useDeviceLocation } from "@/hooks/use-device-location";
 import { formatTokenCount } from "@/components/settings/model-form";
 import { ModelBrowserDialog } from "@/components/settings/model-browser-dialog";
-import { ExperimentalWebProvidersSection } from "@/components/settings/experimental-web-providers-section";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   Alert,
@@ -72,6 +72,12 @@ import {
   formatIsoLocal,
 } from "@/components/settings/shared";
 import type { ProviderConfig } from "@/lib/settings";
+import {
+  getHarnessSettings,
+  getProviders,
+  saveHarnessSettings,
+  type HarnessSettings,
+} from "@/lib/settings";
 import { getHarnessAutoTrust, saveHarnessAutoTrust, HARNESS_AUTO_TRUST_EVENT } from "@/lib/settings";
 import type { ModelEntry } from "@/lib/ai/provider-config/schema";
 import type { RunnerStatus, PlannedServer } from "@/lib/llama/types";
@@ -399,8 +405,6 @@ export type ProviderTabProps = {
   addModel?: (providerId: string) => void;
   editModel?: (providerId: string, model: ModelEntry) => void;
   deleteModel?: (providerId: string, modelId: string) => void;
-  /** Asks the owner to re-read `providers` after a web-provider discovery. */
-  onProvidersChange?: () => void;
 };
 
 export function ProviderTab({
@@ -427,7 +431,6 @@ export function ProviderTab({
   addModel,
   editModel,
   deleteModel,
-  onProvidersChange,
 }: ProviderTabProps) {
   // Destructive deletes need a confirm step: removing a provider takes every
   // model with it, so a misclick on the ghost trash icon is unrecoverable.
@@ -722,12 +725,6 @@ export function ProviderTab({
         {ollamaError && (
           <p className="text-destructive text-xs">{ollamaError}</p>
         )}
-
-        <ExperimentalWebProvidersSection
-          addModel={addModel}
-          onProvidersChange={onProvidersChange}
-          registryProviders={providers}
-        />
 
         {openaiFormOpen && (
           <div className="flex flex-col gap-4 rounded-lg border p-4">
@@ -1910,6 +1907,178 @@ export function AboutTab({ about }: AboutTabProps) {
           the local SQLite database. Model requests go only to the providers
           you configure.
         </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * Projects Harness settings tab.
+ *
+ * Lets the user select which model provider and model the Projects coding
+ * harness (Cline via @ai-sdk/harness-cline) uses, plus an optional custom
+ * base URL and API key. These values are passed to HarnessAgent when
+ * PROJECT_HARNESS_AGENT=true is set.
+ */
+export function ProjectsTab() {
+  const [providers] = useState<ProviderConfig[]>(() =>
+    getProviders()
+  );
+  const [harnessCfg, setHarnessCfg] = useState<HarnessSettings>(() =>
+    getHarnessSettings()
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const selectedProvider = providers.find((p) => p.id === harnessCfg.providerId);
+  const selectedModel =
+    selectedProvider?.models.find((m) => m.modelId === harnessCfg.modelId);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      await saveHarnessSettings({
+        providerId: selectedProvider?.id ?? undefined,
+        modelId: selectedModel?.modelId ?? undefined,
+        baseUrl: harnessCfg.baseUrl?.trim() || undefined,
+        apiKey: harnessCfg.apiKey?.trim() || undefined,
+      });
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to save harness settings");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleProviderChange = (value: string) => {
+    const p = providers.find((x) => x.id === value);
+    setHarnessCfg((prev) => ({
+      ...prev,
+      providerId: p?.id ?? undefined,
+      modelId: p?.models?.[0]?.modelId ?? undefined,
+    }));
+  };
+
+  const handleModelChange = (value: string) => {
+    setHarnessCfg((prev) => ({ ...prev, modelId: value }));
+  };
+
+  const handleBaseUrlChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setHarnessCfg((prev) => ({ ...prev, baseUrl: e.target.value }));
+  };
+
+  const handleApiKeyChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setHarnessCfg((prev) => ({ ...prev, apiKey: e.target.value }));
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Cpu className="size-4 text-primary" />
+          Project Harness
+        </CardTitle>
+        <CardDescription>
+          Configure which model provider and model the Projects coding
+          harness (Cline) uses. The API key is stored server-side and never
+          sent back to the browser.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <Field>
+          <FieldLabel>Provider</FieldLabel>
+          <FieldContent>
+            <Select
+              value={selectedProvider?.id ?? ""}
+              onValueChange={handleProviderChange}
+              disabled={saving}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Select a provider…" />
+              </SelectTrigger>
+              <SelectContent>
+                {providers.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FieldContent>
+        </Field>
+
+        {selectedProvider && (
+          <Field>
+            <FieldLabel>Model</FieldLabel>
+            <FieldContent>
+              <Select
+                value={selectedModel?.modelId ?? ""}
+                onValueChange={handleModelChange}
+                disabled={saving}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a model…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {selectedProvider.models.map((m) => (
+                    <SelectItem key={m.modelId} value={m.modelId}>
+                      {m.displayName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FieldContent>
+          </Field>
+        )}
+
+        <Field>
+          <FieldLabel>Base URL (optional)</FieldLabel>
+          <FieldContent>
+            <Input
+              placeholder="https://api.example.com/v1"
+              value={harnessCfg.baseUrl ?? ""}
+              onChange={handleBaseUrlChange}
+              disabled={saving}
+            />
+            <FieldDescription>
+              Leave empty to use the provider&apos;s default endpoint. Used for
+              self-hosted or proxy endpoints.
+            </FieldDescription>
+          </FieldContent>
+        </Field>
+
+        <Field>
+          <FieldLabel>API key</FieldLabel>
+          <FieldContent>
+            <Input
+              placeholder="sk-…"
+              type="password"
+              value={harnessCfg.apiKey ?? ""}
+              onChange={handleApiKeyChange}
+              disabled={saving}
+            />
+            <FieldDescription>
+              API key for the selected provider. Stored server-side and never
+              returned to the browser. Leave empty to keep the current key.
+            </FieldDescription>
+          </FieldContent>
+        </Field>
+
+        <div className="flex items-center gap-2">
+          <Button
+            disabled={saving || !selectedProvider || !selectedModel}
+            onClick={handleSave}
+            type="button"
+            variant="outline"
+          >
+            {saving ? "Saving…" : "Save harness settings"}
+          </Button>
+          {error && (
+            <p className="text-destructive text-xs">{error}</p>
+          )}
+        </div>
       </CardContent>
     </Card>
   );

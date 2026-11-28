@@ -455,7 +455,7 @@ When a task clearly matches an installed skill in <available_skills>, call 'use_
   // system prompt, which is what makes the ~90% prompt-cache hit rate possible.
   // Persona MUST therefore precede the dynamic blocks below.
   const { name: personaName, instructions: personaInstructions } =
-    await resolveActivePersona(db);
+    await resolveActivePersona();
 
   // The persona is operator-authored, so its intent is trusted — but it is
   // still free text interpolated into prompt markup. Neutralizing delimiter

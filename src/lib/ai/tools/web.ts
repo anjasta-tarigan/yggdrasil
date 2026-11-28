@@ -4,6 +4,7 @@ import { refreshEnv } from "@/env";
 import { runWebSearch } from "@/lib/web-search";
 import { assertSafeUrl, secureFetch } from "@/lib/security/ssrf";
 import { wrapUntrustedContent } from "@/lib/ai/untrusted-content";
+import { syslog } from "@/lib/observability/log-store";
 import TurndownService from "turndown";
 
 /** Bounds for web_fetch's returned markdown length. */
@@ -52,6 +53,24 @@ export const web_search = tool({
       .default(false)
       .describe("Whether to include short text snippets from each result page"),
   }),
+  strict: true,
+  onInputStart: () => {
+    syslog("debug", "agent", "Tool input start: web_search");
+  },
+  onInputDelta: ({ inputTextDelta }) => {
+    syslog(
+      "debug",
+      "agent",
+      `Tool input delta: web_search: ${inputTextDelta}`,
+    );
+  },
+  onInputAvailable: ({ input }) => {
+    syslog(
+      "info",
+      "agent",
+      `Tool input available: web_search: ${JSON.stringify(input)}`,
+    );
+  },
   execute: async ({ query, numResults, includeText }) => {
     // Provider selection, fallback order and quota cooldowns are handled
     // by the multi-provider search stack (lib/web-search.ts). The outcome
@@ -291,6 +310,7 @@ export const web_fetch = tool({
         `Maximum characters of markdown to return (default ${DEFAULT_MAX_CHARACTERS}, clamped to ${MAX_CHARACTERS_CAP})`
       ),
   }),
+  strict: true,
   // The page body is attacker-controlled (any site the model fetches), so it is
   // wrapped as labelled data before the model sees it. `fetchWebPage` itself
   // stays raw so programmatic callers (e.g. the durable harness step) keep a

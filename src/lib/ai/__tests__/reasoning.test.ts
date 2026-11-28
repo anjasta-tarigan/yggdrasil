@@ -179,6 +179,98 @@ describe("Reasoning Engine", () => {
       );
       expect(fastTier).toBe("low");
     });
+
+    describe("destructive command floor", () => {
+      it("elevates rm -rf to high even though no keyword matches", () => {
+        const tier = classifyTaskReasoningEffort("rm -rf /tmp/old_build");
+        expect(tier).toBe("high");
+      });
+
+      it("elevates drop table to high", () => {
+        const tier = classifyTaskReasoningEffort("drop table users;");
+        expect(tier).toBe("high");
+      });
+
+      it("elevates truncate to high", () => {
+        const tier = classifyTaskReasoningEffort("truncate table sessions");
+        expect(tier).toBe("high");
+      });
+
+      it("does not demote destructive ops below high via learned preference", () => {
+        const tier = classifyTaskReasoningEffort("rm -rf /important/data", {
+          userPreferences: ["User prefers fast and concise answers without deep thinking"],
+        });
+        expect(tier).toBe("high");
+      });
+    });
+
+    describe("exclusion patterns", () => {
+      it("caps CSS + concurrency keyword at medium instead of xhigh", () => {
+        const tier = classifyTaskReasoningEffort(
+          "fix race condition in my CSS button hover effect"
+        );
+        expect(tier).toBe("medium");
+      });
+
+      it("caps CSS + security keyword at medium instead of xhigh", () => {
+        const tier = classifyTaskReasoningEffort(
+          "security audit of this tailwind color class"
+        );
+        expect(tier).toBe("medium");
+      });
+    });
+
+    describe("follow-up elevation from conversation history", () => {
+      const history = [
+        { role: "user", content: "Write a Python script to process CSV data" },
+        { role: "assistant", content: "Here's a script:\n```python\nimport csv\ndef process(path):\n    with open(path) as f:\n        return list(csv.reader(f))\n```" },
+      ];
+
+      it("elevates 'make it production-ready' after code generation", () => {
+        const base = classifyTaskReasoningEffort("make it production-ready");
+        expect(base).toBe("medium");
+
+        const elevated = classifyTaskReasoningEffort(
+          "make it production-ready",
+          { recentHistory: history }
+        );
+        expect(elevated).toBe("high");
+      });
+
+      it("elevates 'add tests' after code generation", () => {
+        const tier = classifyTaskReasoningEffort(
+          "add input validation and tests",
+          { recentHistory: history }
+        );
+        expect(tier).toBe("high");
+      });
+
+      it("does not elevate when history has no code generation", () => {
+        const noCodeHistory = [
+          { role: "user", content: "What is the capital of France?" },
+          { role: "assistant", content: "The capital of France is Paris." },
+        ];
+        const tier = classifyTaskReasoningEffort(
+          "make this production-ready",
+          { recentHistory: noCodeHistory }
+        );
+        // No pattern matches → default medium; no code in history to elevate from.
+        expect(tier).toBe("medium");
+      });
+
+      it("does not elevate beyond xhigh", () => {
+        const xhighHistory = [
+          { role: "user", content: "Write a concurrent lock-free queue" },
+          { role: "assistant", content: "```rust\nstruct LockFreeQueue<T> { ... }\n```" },
+        ];
+        // Base is high (implement pattern); follow-up elevates to xhigh (ceiling).
+        const tier = classifyTaskReasoningEffort(
+          "implement this and make it production-ready",
+          { recentHistory: xhighHistory }
+        );
+        expect(tier).toBe("xhigh");
+      });
+    });
   });
 });
 

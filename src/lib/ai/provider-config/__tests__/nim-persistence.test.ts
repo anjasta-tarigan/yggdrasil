@@ -183,10 +183,10 @@ describe("NIM pool persistence", () => {
 
   it("demotes a web-session model's isDefault instead of rejecting the patch", async () => {
     const webSession = {
-      id: "deepseek-web", kind: "web-session", preset: "deepseek-web", name: "DeepSeek Web",
-      baseUrl: "https://chat.deepseek.com",
+      id: "web-provider-1", kind: "web-session", name: "Web Provider",
+      baseUrl: "https://chat.example.com",
       models: [{
-        modelId: "deepseek-chat", displayName: "DeepSeek Chat", isDefault: true,
+        modelId: "web-chat", displayName: "Web Chat", isDefault: true,
         capabilities: { contextWindow: null, maxOutputTokens: null, inputModalities: ["text"], outputModalities: ["text"], supportsToolCalls: null, supportsReasoning: null },
         capabilitySources: {},
       }],

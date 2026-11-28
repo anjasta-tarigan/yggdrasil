@@ -202,15 +202,15 @@ describe("settings client", () => {
             json: async () => ({
               providers: [
                 {
-                  id: "deepseek-web",
-                  name: "DeepSeek Web",
+                  id: "web-provider-1",
+                  name: "Web Provider",
                   kind: "web-session",
-                  baseUrl: "https://chat.deepseek.com",
+                  baseUrl: "https://chat.example.com",
                   apiKeyConfigured: false,
                   models: [
                     {
-                      modelId: "deepseek-chat",
-                      displayName: "DeepSeek Chat",
+                      modelId: "web-chat",
+                      displayName: "Web Chat",
                       isDefault: false,
                       capabilities: {
                         contextWindow: null,
@@ -237,7 +237,7 @@ describe("settings client", () => {
       const providers = getProviders();
       expect(providers).toHaveLength(1);
       expect(providers[0].kind).toBe("web-session");
-      expect(providers[0].models[0].modelId).toBe("deepseek-chat");
+      expect(providers[0].models[0].modelId).toBe("web-chat");
     });
 
     it("handles hydration failure gracefully without throwing", async () => {

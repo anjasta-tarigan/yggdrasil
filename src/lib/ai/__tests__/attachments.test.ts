@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
   isTextOrCodeMediaType,
+  isOfficeOrPdfMediaType,
+  MAX_DOCUMENT_EXTRACTION_BYTES,
   decodeDataUrlContent,
   formatDecodedFileBlock,
   processIncomingMessageAttachments,
@@ -70,6 +72,73 @@ describe("attachments - Universal File Content Extraction", () => {
       expect(isTextOrCodeMediaType("application/zip", "archive.zip")).toBe(false);
       expect(isTextOrCodeMediaType("application/octet-stream", "binary.bin")).toBe(false);
       expect(isTextOrCodeMediaType("application/octet-stream", "app.exe")).toBe(false);
+    });
+  });
+
+  describe("isOfficeOrPdfMediaType", () => {
+    it("identifies PDF media types", () => {
+      expect(isOfficeOrPdfMediaType("application/pdf", "document.pdf")).toBe(true);
+      expect(isOfficeOrPdfMediaType("application/pdf", undefined)).toBe(true);
+    });
+
+    it("identifies DOC/DOCX media types", () => {
+      expect(
+        isOfficeOrPdfMediaType(
+          "application/msword",
+          "document.doc"
+        )
+      ).toBe(true);
+      expect(
+        isOfficeOrPdfMediaType(
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "document.docx"
+        )
+      ).toBe(true);
+      expect(isOfficeOrPdfMediaType(undefined, "report.docx")).toBe(true);
+      expect(isOfficeOrPdfMediaType(undefined, "report.doc")).toBe(true);
+    });
+
+    it("identifies XLS/XLSX media types", () => {
+      expect(
+        isOfficeOrPdfMediaType(
+          "application/vnd.ms-excel",
+          "spreadsheet.xls"
+        )
+      ).toBe(true);
+      expect(
+        isOfficeOrPdfMediaType(
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "spreadsheet.xlsx"
+        )
+      ).toBe(true);
+      expect(isOfficeOrPdfMediaType(undefined, "data.xlsx")).toBe(true);
+      expect(isOfficeOrPdfMediaType(undefined, "data.xls")).toBe(true);
+    });
+
+    it("identifies PPT/PPTX media types", () => {
+      expect(
+        isOfficeOrPdfMediaType(
+          "application/vnd.ms-powerpoint",
+          "presentation.ppt"
+        )
+      ).toBe(true);
+      expect(
+        isOfficeOrPdfMediaType(
+          "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+          "presentation.pptx"
+        )
+      ).toBe(true);
+      expect(isOfficeOrPdfMediaType(undefined, "slides.pptx")).toBe(true);
+      expect(isOfficeOrPdfMediaType(undefined, "slides.ppt")).toBe(true);
+    });
+
+    it("returns false for non-office file types", () => {
+      expect(isOfficeOrPdfMediaType("image/png", "image.png")).toBe(false);
+      expect(isOfficeOrPdfMediaType("text/plain", "notes.txt")).toBe(false);
+      expect(isOfficeOrPdfMediaType("application/json", "data.json")).toBe(false);
+      expect(isOfficeOrPdfMediaType(undefined, "script.py")).toBe(false);
+      expect(isOfficeOrPdfMediaType(undefined, "image.jpg")).toBe(false);
+      expect(isOfficeOrPdfMediaType(undefined, undefined)).toBe(false);
     });
   });
 
@@ -289,6 +358,102 @@ describe("attachments - Universal File Content Extraction", () => {
 
       const processed = await processIncomingMessageAttachments(messages);
       // If decoding fails, file part should be preserved rather than throwing or losing data
+      const filePart = processed[0].parts.find((p) => p.type === "file");
+      expect(filePart).toBeDefined();
+    });
+
+    it("processes a PDF attachment through the office extraction path", async () => {
+      // Minimal valid PDF-1.4 document containing "Hello World"
+      const pdfContent = [
+        "%PDF-1.4",
+        "1 0 obj",
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "endobj",
+        "2 0 obj",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "endobj",
+        "3 0 obj",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>",
+        "endobj",
+        "4 0 obj",
+        "<< /Length 44 >>",
+        "stream",
+        "BT /F1 12 Tf 100 700 Td (Hello World) Tj ET",
+        "endstream",
+        "endobj",
+        "xref",
+        "0 5",
+        "0000000000 65535 f ",
+        "0000000010 00000 n ",
+        "0000000079 00000 n ",
+        "0000000128 00000 n ",
+        "0000000201 00000 n ",
+        "trailer",
+        "<< /Size 5 /Root 1 0 R >>",
+        "startxref",
+        "232",
+        "%%EOF",
+      ].join("\n");
+
+      const pdfBuffer = Buffer.from(pdfContent, "utf-8");
+      const pdfBase64 = pdfBuffer.toString("base64");
+      const pdfDataUrl = `data:application/pdf;base64,${pdfBase64}`;
+
+      const messages: UIMessage[] = [
+        {
+          id: "msg-1",
+          role: "user",
+          parts: [
+            { type: "text", text: "Read this document:" },
+            {
+              type: "file",
+              filename: "document.pdf",
+              mediaType: "application/pdf",
+              url: pdfDataUrl,
+            },
+          ],
+        },
+      ];
+
+      const processed = await processIncomingMessageAttachments(messages);
+      const textParts = processed[0].parts.filter(
+        (p) => p.type === "text"
+      ) as { type: "text"; text: string }[];
+
+      // Either text was extracted OR the file part was preserved on extraction failure
+      const hasExtractedText = textParts.some((p) =>
+        p.text.includes("[Attached File: document.pdf")
+      );
+      const hasFilePart = processed[0].parts.some((p) => p.type === "file");
+
+      expect(hasExtractedText || hasFilePart).toBe(true);
+    });
+
+    it("does not crash on oversized office documents", async () => {
+      const oversizedBuffer = Buffer.alloc(
+        MAX_DOCUMENT_EXTRACTION_BYTES + 1,
+        0
+      );
+      const oversizedBase64 = oversizedBuffer.toString("base64");
+      const oversizedDataUrl = `data:application/pdf;base64,${oversizedBase64}`;
+
+      const messages: UIMessage[] = [
+        {
+          id: "msg-1",
+          role: "user",
+          parts: [
+            {
+              type: "file",
+              filename: "huge.pdf",
+              mediaType: "application/pdf",
+              url: oversizedDataUrl,
+            },
+          ],
+        },
+      ];
+
+      const processed = await processIncomingMessageAttachments(messages);
+      // Oversized file: extraction skipped, raw file part preserved
       const filePart = processed[0].parts.find((p) => p.type === "file");
       expect(filePart).toBeDefined();
     });

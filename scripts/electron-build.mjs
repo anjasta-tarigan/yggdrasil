@@ -1,0 +1,73 @@
+//! /usr/bin/env node
+// scripts/electron-build.mjs
+//
+// Packages yggdrasil as an Electron desktop app:
+//
+//   1. Builds the Next.js app with YGGDRASIL_ELECTRON=1, which enables
+//      `output: "standalone"` in next.config.ts (self-contained server at
+//      .next/standalone/server.js + node_modules).
+//   2. Compiles electron/main.ts + preload.ts to dist/electron/.
+//   3. Runs electron-builder to produce platform installers:
+//
+//      macOS  -> Apple Silicon + Intel DMG
+//      Windows -> NSIS installer
+//      Linux  -> AppImage + deb
+//
+// Use: pnpm electron:build        (build installers locally)
+//      CI:   pnpm electron:build --publish=always  (requires GH_TOKEN)
+//
+// Requires: node >= 24, pnpm. Code signing on macOS/Windows needs the usual
+// certificates/env vars; unsigned builds are produced otherwise.
+
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const TSC = fileURLToPath(new URL("./node_modules/.bin/tsc", import.meta.url));
+const ELECTRON_BUILDER = fileURLToPath(
+  new URL("./node_modules/.bin/electron-builder", import.meta.url),
+);
+
+const buildArgs = process.argv.slice(2);
+
+// 1. Standalone Next.js build consumed by Electron's main process.
+const buildEnv = { ...process.env, YGGDRASIL_ELECTRON: "1" };
+const buildResult = spawnSync(process.execPath, [
+  fileURLToPath(new URL("./scripts/build.mjs", import.meta.url)),
+  "--single-worker",
+], {
+  stdio: "inherit",
+  env: buildEnv,
+  cwd: ROOT,
+});
+
+if (buildResult.status !== 0) {
+  process.exit(buildResult.status ?? 1);
+}
+
+// 2. Compile the Electron main/preload processes.
+const compileResult = spawnSync(process.execPath, [TSC, "-p", "electron/tsconfig.build.json"], {
+  stdio: "inherit",
+  env: process.env,
+  cwd: ROOT,
+});
+
+if (compileResult.status !== 0) {
+  process.exit(compileResult.status ?? 1);
+}
+
+// 3. Sanity-check the standalone entry electron-builder will bundle.
+const standaloneEntry = path.join(ROOT, ".next", "standalone", "server.js");
+if (!fs.existsSync(standaloneEntry)) {
+  console.error("[Yggdrasil Electron] standalone server missing at .next/standalone/server.js");
+  process.exit(1);
+}
+
+const packResult = spawnSync(process.execPath, [ELECTRON_BUILDER, ...buildArgs], {
+  stdio: "inherit",
+  env: process.env,
+  cwd: ROOT,
+});
+
+process.exit(packResult.status ?? 1);

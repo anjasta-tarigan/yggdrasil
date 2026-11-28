@@ -30,14 +30,28 @@ export const artifact_publish = tool({
     files: z
       .array(
         z.object({
-          path: z.string().describe("Relative file path, e.g. 'src/App.tsx', 'README.md'"),
+          path: z
+            .string()
+            .min(1)
+            .max(200)
+            .describe(
+              "Relative file path, e.g. 'src/App.tsx', 'README.md', 'index.html'"
+            ),
           content: z.string().describe("Full file content"),
-          language: z.string().optional().describe("Syntax language id for this file"),
+          language: z
+            .string()
+            .optional()
+            .describe(
+              "Programming language id for syntax highlighting (e.g., 'python', 'html', 'tsx', 'javascript', 'rust', 'svg'). Required when kind='code'"
+            ),
         })
       )
       .optional()
-      .describe("Array of files for multi-file project or skill bundles"),
+      .describe(
+        "List of file objects for multi-file projects or 'document' kind artifacts"
+      ),
   }),
+  strict: true,
   execute: async ({ title, kind, language, content, files }) => ({
     title,
     kind,

@@ -28,6 +28,20 @@ export async function register() {
     }
 
     try {
+      // Register OpenTelemetry integration for AI SDK telemetry
+      const { registerTelemetry } = await import("ai");
+      const { OpenTelemetry } = await import("@ai-sdk/otel");
+      const { DevToolsTelemetry } = await import("@ai-sdk/devtools");
+      registerTelemetry(
+        new OpenTelemetry() as unknown as Parameters<typeof registerTelemetry>[0],
+        DevToolsTelemetry() as unknown as Parameters<typeof registerTelemetry>[0]
+      );
+    } catch (err) {
+      // Telemetry registration must never crash boot
+      console.error("[instrumentation] Telemetry registration failed:", err);
+    }
+
+    try {
       const { bootstrapAutonomousCognitiveSystem } = await import("./lib/bootstrap");
       bootstrapAutonomousCognitiveSystem();
     } catch (err) {

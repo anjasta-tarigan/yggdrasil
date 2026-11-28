@@ -39,6 +39,7 @@ export const file_operations = tool({
   description:
     "High-performance filesystem operations tool for the persistent chat workspace (a dedicated directory for user files, created on first use). Provides actions: 'list' (directory tree), 'find' (fast file search), 'grep' (text search), 'jump' (directory jumping), 'read' (view file with line numbers), 'write' (create/overwrite file, with a backup on explicit overwrite), and 'edit' (exact surgical find-and-replace). Enforces workspace containment, protects sensitive files, and uses modern CLI tools (eza, fd, rg) with automatic fallbacks. This is a DIFFERENT tree from the scratch sandbox used by bash/readFile/writeFile — use file_operations for persistent user files, and the sandbox tools for throwaway scratch work. Files are created relative to the workspace root.",
   inputSchema: fileOperationsInputSchema,
+  strict: true,
   execute: async (input) =>
     executeFileOperations(input, {
       canonicalRoot: chatWorkspaceRoot(),

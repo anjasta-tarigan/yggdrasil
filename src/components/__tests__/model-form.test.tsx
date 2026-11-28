@@ -209,7 +209,7 @@ describe("ModelForm", () => {
   });
 
   it("skips detection entirely for a web-session provider and saves unknown capabilities", async () => {
-    // Detection would probe `https://chat.deepseek.com`, outside the adapter's
+    // Detection would probe `https://chat.example.com`, outside the adapter's
     // pinned endpoint allowlist (Spec §7.1); manual entry must not trigger it.
     const mockDetect = vi.fn();
     global.fetch = mockDetect as unknown as typeof fetch;
@@ -218,7 +218,7 @@ describe("ModelForm", () => {
     render(
       <ModelForm
         open={true}
-        providerId="deepseek-web"
+        providerId="web-provider-1"
         providerKind="web-session"
         model={null}
         onSave={handleSave}
@@ -235,7 +235,7 @@ describe("ModelForm", () => {
     ).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/model id/i), {
-      target: { value: "deepseek-chat" },
+      target: { value: "web-chat" },
     });
     // The default toggle is disabled: web models are never auto-defaulted.
     expect(screen.getByRole("switch", { name: /default model/i })).toBeDisabled();
@@ -246,7 +246,7 @@ describe("ModelForm", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
     const savedEntry = handleSave.mock.calls[0][0];
-    expect(savedEntry.modelId).toBe("deepseek-chat");
+    expect(savedEntry.modelId).toBe("web-chat");
     expect(savedEntry.isDefault).toBe(false);
     expect(savedEntry.capabilities.contextWindow).toBeNull();
     expect(savedEntry.capabilities.supportsToolCalls).toBeNull();
@@ -256,8 +256,8 @@ describe("ModelForm", () => {
     // A disabled switch alone does not clear a flag set before the provider
     // became web-session; handleSave must pin it false.
     const flaggedModel: ModelEntry = {
-      modelId: "deepseek-chat",
-      displayName: "DeepSeek Chat",
+      modelId: "web-chat",
+      displayName: "Web Chat",
       isDefault: true,
       capabilities: {
         contextWindow: null,
@@ -274,7 +274,7 @@ describe("ModelForm", () => {
     render(
       <ModelForm
         open={true}
-        providerId="deepseek-web"
+        providerId="web-provider-1"
         providerKind="web-session"
         model={flaggedModel}
         onSave={handleSave}

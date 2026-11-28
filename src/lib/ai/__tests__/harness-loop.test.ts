@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import {
   createHarnessLoop,
+  executeHarnessGenerate,
+  createHarnessGenerateLoop,
   formatTimeoutForClient,
   isTimeoutError,
   classifyTimeoutError,
@@ -423,5 +425,73 @@ describe("harnessStopReason", () => {
         contextWrapUp: false,
       })
     ).toBe("step-cap");
+  });
+});
+
+// --- executeHarnessGenerate ---
+
+describe("executeHarnessGenerate", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("generates text successfully using generateText", async () => {
+    const mockModel = new MockLanguageModelV4({
+      provider: "test",
+      modelId: "test-model",
+      doGenerate: async () => ({
+        content: [{ type: "text", text: "Hello from generateText" }],
+        finishReason: { unified: "stop", raw: "stop" },
+        usage: {
+          inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 5, text: 5, reasoning: 0 },
+        },
+        warnings: [],
+        rawCall: { rawPrompt: null, rawSettings: {} },
+      }),
+    });
+
+    const result = await executeHarnessGenerate({
+      model: mockModel,
+      prompt: "Say hello",
+    });
+
+    expect(result.text).toBe("Hello from generateText");
+    expect(result.finishReason).toBe("stop");
+  });
+
+  it("intercepts timeout errors and invokes onTimeoutError and syslog", async () => {
+    const onTimeoutError = vi.fn();
+    const timeoutError = new DOMException(
+      "step timeout of 30000ms exceeded",
+      "TimeoutError"
+    );
+
+    const mockModel = new MockLanguageModelV4({
+      provider: "test",
+      modelId: "test-model",
+      doGenerate: async () => {
+        throw timeoutError;
+      },
+    });
+
+    await expect(
+      executeHarnessGenerate({
+        model: mockModel,
+        prompt: "Say hello",
+        onTimeoutError,
+      })
+    ).rejects.toThrow(timeoutError);
+
+    expect(onTimeoutError).toHaveBeenCalledWith(timeoutError, "step timeout (30000ms)");
+    expect(syslog).toHaveBeenCalledWith(
+      "warn",
+      "agent",
+      "Timeout error detected in generateText: step timeout (30000ms)"
+    );
+  });
+
+  it("createHarnessGenerateLoop aliases executeHarnessGenerate", () => {
+    expect(createHarnessGenerateLoop).toBe(executeHarnessGenerate);
   });
 });

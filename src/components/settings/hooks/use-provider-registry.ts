@@ -419,7 +419,7 @@ export function useProviderRegistry({
   };
 
   /**
-   * Re-read the registry after a web-provider discovery writes models
+   * Re-read the registry after a provider discovery writes models
    * server-side, so a newly discovered model reaches the selectors.
    */
   const refreshProviders = () => {

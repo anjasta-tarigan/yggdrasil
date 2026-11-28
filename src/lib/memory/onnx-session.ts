@@ -21,6 +21,7 @@
 import os from "node:os";
 import { env } from "@/env";
 import { syslog } from "@/lib/observability/log-store";
+import { trimMemory } from "@/lib/memory-trim";
 
 // ── Optional ORT type surface (duck-typed so the module compiles without the
 //    native package installed — the provider is simply disabled). ─────────────
@@ -110,7 +111,7 @@ export function resolveDefaultExecutionProviders(): string[] {
   }
 
   if (process.platform === "win32") {
-    return ["directml", "cpu"];
+    return ["dml", "cpu"];
   }
   if (process.platform === "darwin") {
     return ["coreml", "cpu"];
@@ -380,7 +381,7 @@ export async function acquireOnnxSession(
             ? String(opts.executionProviders[0])
             : "cpu";
       } catch (err) {
-        // If preferred provider (e.g. directml, cuda, coreml) fails, fallback gracefully to cpu
+        // If preferred provider (e.g. dml, cuda, coreml) fails, fallback gracefully to cpu
         const prov = opts.executionProviders as string[] | undefined;
         if (prov && prov.length > 0 && prov[0] !== "cpu") {
           syslog(
@@ -448,7 +449,7 @@ export async function releaseOnnxSession(slot: string): Promise<void> {
   try {
     await entry.session.release();
     // V8 GC cannot reclaim native ORT memory — nudge it explicitly.
-    if (typeof global.gc === "function") global.gc();
+    trimMemory(`onnx-release:${slot}`);
     mallocTrim();
     syslog("info", "onnx", `ONNX session released (${slot})`);
   } catch (err) {

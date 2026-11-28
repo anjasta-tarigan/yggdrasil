@@ -7,12 +7,12 @@ import {
   DatabaseTab,
   EmbeddingTab,
   GeneralTab,
+  ProjectsTab,
   ProviderTab,
   RerankerTab,
   type EmbeddingSource,
 } from "@/components/settings/tabs";
 import { ToolsTab } from "@/components/settings/tools-tab";
-import { PersonaTab } from "@/components/settings/persona-tab";
 import { ModelForm } from "@/components/settings/model-form";
 import { NimProviderDialog } from "@/components/settings/nim-provider-dialog";
 import { ProviderEditDialog } from "@/components/settings/provider-edit-dialog";
@@ -20,7 +20,6 @@ import { useEmbeddingSettings } from "@/components/settings/hooks/use-embedding-
 import { useRerankerSettings } from "@/components/settings/hooks/use-reranker-settings";
 import { useProviderRegistry } from "@/components/settings/hooks/use-provider-registry";
 import { useDatabaseMaintenance } from "@/components/settings/hooks/use-database-maintenance";
-import { usePersonaSettings } from "@/components/settings/hooks/use-persona-settings";
 import { useToolsSettings } from "@/components/settings/hooks/use-tools-settings";
 import { GgufAddDialog } from "@/components/settings/gguf-add-dialog";
 import { EmbeddingChangeDialog } from "@/components/settings/embedding-change-dialog";
@@ -151,7 +150,6 @@ export function SettingsView({
     editProvider,
     saveNimProvider,
     handleSaveEditedProvider,
-    refreshProviders,
     addModel,
     editModel,
     deleteModel,
@@ -271,19 +269,6 @@ export function SettingsView({
   );
 
   // ── Close-guard: dirty tracking + rebuild blocking ──
-  // System persona tab state, save/reset handlers, and dirty tracking
-  const {
-    persona,
-    defaultPersona,
-    personaDirty,
-    setPersonaDirty,
-    handleSavePersona,
-    handleResetPersona,
-  } = usePersonaSettings({
-    open,
-    settingsVersion,
-  });
-
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
 
   const isDirty = useMemo(() => {
@@ -351,15 +336,15 @@ export function SettingsView({
   ]);
 
   // Single chokepoint for closing the dialog: blocks during SSE rebuild,
-  // confirms when there are unsaved changes via PersonaTab, otherwise closes.
+  // confirms when there are unsaved changes, otherwise closes.
   const requestClose = useCallback(() => {
     if (rebuildBusy) return; // silently blocked; inner rebuild dialog handles UX
-    if (isDirty || personaDirty) {
+    if (isDirty) {
       setConfirmDiscardOpen(true);
       return;
     }
     onOpenChange(false);
-  }, [rebuildBusy, isDirty, personaDirty, onOpenChange, setConfirmDiscardOpen]);
+  }, [rebuildBusy, isDirty, onOpenChange, setConfirmDiscardOpen]);
 
   const confirmAndClose = () => {
     setConfirmDiscardOpen(false);
@@ -509,16 +494,6 @@ export function SettingsView({
                     <GeneralTab />
                   </TabsContent>
 
-                  <TabsContent className="space-y-4" value="persona">
-                    <PersonaTab
-                      persona={persona}
-                      defaultPersona={defaultPersona}
-                      onSave={handleSavePersona}
-                      onReset={handleResetPersona}
-                      onDirtyChange={setPersonaDirty}
-                    />
-                  </TabsContent>
-
                   <TabsContent className="space-y-4" value="provider">
                     <ProviderTab
                       addModel={addModel}
@@ -530,7 +505,6 @@ export function SettingsView({
                       deleteProvider={deleteProvider}
                       editModel={editModel}
                       editProvider={editProvider}
-                      onProvidersChange={refreshProviders}
                       oaApiKey={oaApiKey}
                       oaBaseUrl={oaBaseUrl}
                       oaBusy={oaBusy}
@@ -648,6 +622,10 @@ export function SettingsView({
                       wsSaveError={wsSaveError}
                       wsSaved={wsSaved}
                     />
+                  </TabsContent>
+
+                  <TabsContent className="space-y-4" value="projects">
+                    <ProjectsTab />
                   </TabsContent>
 
                   <TabsContent value="about">

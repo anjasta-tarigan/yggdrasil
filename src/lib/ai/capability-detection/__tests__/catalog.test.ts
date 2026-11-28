@@ -162,17 +162,17 @@ describe("matchCatalogModel", () => {
   it("strips gateway prefixes and matches nested vendor models", () => {
     const customCatalog: ModelsDevCatalog = {
       models: [
-        { id: "deepseek/deepseek-v4-pro", contextWindow: 1000000, maxOutputTokens: 384000 },
+        { id: "anthropic/claude-opus-4", contextWindow: 1000000, maxOutputTokens: 384000 },
         { id: "minimax/minimax-m3", contextWindow: 512000, maxOutputTokens: 80000 },
         { id: "poolside/laguna-s-2.1", contextWindow: 1048576, maxOutputTokens: 131072 },
       ],
     };
 
-    // Multi-segment gateway prefixes: "xk/deepseek/deepseek-v4-pro" -> "deepseek/deepseek-v4-pro"
-    const deepseekRes = matchCatalogModel("xk/deepseek/deepseek-v4-pro", customCatalog);
-    expect(deepseekRes?.confidence).toBe("normalized");
-    expect(deepseekRes?.matchedId).toBe("deepseek/deepseek-v4-pro");
-    expect(deepseekRes?.entry.contextWindow).toBe(1000000);
+    // Multi-segment gateway prefixes: "xk/anthropic/claude-opus-4" -> "anthropic/claude-opus-4"
+    const anthropicRes = matchCatalogModel("xk/anthropic/claude-opus-4", customCatalog);
+    expect(anthropicRes?.confidence).toBe("normalized");
+    expect(anthropicRes?.matchedId).toBe("anthropic/claude-opus-4");
+    expect(anthropicRes?.entry.contextWindow).toBe(1000000);
 
     // Gateway prefix with variant tag: "openrouter/minimax/minimax-m3:free" -> "minimax/minimax-m3"
     const minimaxRes = matchCatalogModel("openrouter/minimax/minimax-m3:free", customCatalog);
@@ -188,21 +188,6 @@ describe("matchCatalogModel", () => {
 });
 
 describe("inferKnownModelCapabilities", () => {
-  it("infers DeepSeek V4 1M context and reasoning capabilities", () => {
-    const caps = inferKnownModelCapabilities("xk/deepseek/deepseek-v4-pro");
-    expect(caps).not.toBeNull();
-    expect(caps?.contextWindow).toBe(1_000_000);
-    expect(caps?.maxOutputTokens).toBe(384_000);
-    expect(caps?.supportsReasoning).toBe(true);
-    expect(caps?.supportsToolCalls).toBe(true);
-  });
-
-  it("infers DeepSeek R1 reasoning and 128k context", () => {
-    const caps = inferKnownModelCapabilities("deepseek-r1");
-    expect(caps?.contextWindow).toBe(128_000);
-    expect(caps?.supportsReasoning).toBe(true);
-  });
-
   it("infers Poolside / Laguna 1M context", () => {
     const caps = inferKnownModelCapabilities("ps/poolside/laguna-s-2.1");
     expect(caps?.contextWindow).toBe(1_048_576);

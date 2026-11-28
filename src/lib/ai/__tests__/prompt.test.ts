@@ -57,7 +57,7 @@ describe("Dynamic Adaptive Prompt Synthesizer", () => {
       sqlite,
     });
 
-    expect(prompt).toContain("You are Yggdrasil");
+    expect(prompt).toContain("You are Alya");
     expect(prompt).toContain("<system_invariants>");
     expect(prompt).toContain("<temporal_anchor>");
     expect(prompt).toContain("<learned_rules_and_mistakes_to_avoid>");
@@ -252,7 +252,7 @@ describe("Dynamic Adaptive Prompt Synthesizer", () => {
       },
     });
 
-    expect(prompt).toContain("You are Yggdrasil");
+    expect(prompt).toContain("You are Alya");
     expect(prompt).toContain("<learned_rules_and_mistakes_to_avoid>");
     expect(typeof prompt).toBe("string");
     expect(prompt.length).toBeLessThan(15000);

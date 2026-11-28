@@ -616,7 +616,7 @@ export async function GET() {
     tools,
     mcpDuplicates,
     about: {
-      name: "Yggdrasil",
+      name: "Alya",
       version: pkg.version,
       stack: "Next.js · AI SDK v7 · shadcn/ui · SQLite",
     },

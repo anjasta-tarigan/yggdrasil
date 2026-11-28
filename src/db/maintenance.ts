@@ -19,7 +19,6 @@ export interface ResetCounts {
   workingMemories: number;
   episodicMemories: number;
   semanticMemories: number;
-  webProviderSessions: number;
   /** Project rows actually distrusted by the reset (were trusted before). */
   projectsDistrusted: number;
 }
@@ -53,7 +52,6 @@ export const RESET_TABLES_IN_ORDER = [
   "working_memories",
   "episodic_memories",
   "semantic_memories",
-  "web_provider_sessions",
 ] as const;
 
 /** Read the current SQLite page count. */
@@ -163,7 +161,6 @@ export async function resetDatabase(
       workingMemories: count("working_memories"),
       episodicMemories: count("episodic_memories"),
       semanticMemories: count("semantic_memories"),
-      webProviderSessions: count("web_provider_sessions"),
       projectsDistrusted: 0,
     };
 

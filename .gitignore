@@ -18,6 +18,10 @@
 /.next/
 /out/
 
+# electron desktop build output
+/dist/
+/release/
+
 # production
 /build
 

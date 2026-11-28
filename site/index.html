@@ -69,7 +69,7 @@
   <!-- ============================================================ HERO -->
   <section class="hero">
     <div class="hero-copy">
-      <p class="version-line">Version 0.6.0, free and open under the MIT license.</p>
+      <p class="version-line">Version 0.7.11, free and open under the MIT license.</p>
       <h1>An AI assistant that lives on your machine.</h1>
       <p class="lede">
         Yggdrasil is a personal, self-hosted assistant: local models of your
@@ -92,6 +92,41 @@
         <a href="#install">Windows and other options</a>
         <a href="https://github.com/anjasta-tarigan/yggdrasil#yggdrasil">Full documentation in the README</a>
       </p>
+
+      <!-- ============================================================ DESKTOP DOWNLOAD -->
+      <section class="desktop-download" aria-labelledby="desktop-download-heading">
+        <h3 id="desktop-download-heading" class="visually-hidden">Desktop app download</h3>
+        <div class="download-card">
+          <div class="download-badge">
+            <span class="chip os-mac" id="chip-mac">macOS</span>
+            <span class="chip os-win" id="chip-win">Windows</span>
+            <span class="chip os-linux" id="chip-linux">Linux</span>
+          </div>
+          <div class="download-detecting" id="download-detecting">
+            <span class="detect-spinner" aria-hidden="true"></span>
+            Detecting your system…
+          </div>
+          <div class="download-chosen" id="download-chosen" hidden>
+            <p class="chosen-os" id="chosen-os"></p>
+            <a class="download-btn" id="download-btn" href="#" target="_blank" rel="noopener">
+              Download Yggdrasil
+            </a>
+          </div>
+          <div class="download-fallback" id="download-fallback" hidden>
+            <p>Couldn't detect your system. Choose manually:</p>
+            <div class="manual-links">
+              <a class="manual-link os-mac" href="#">macOS (.dmg)</a>
+              <a class="manual-link os-win" href="#">Windows (.exe)</a>
+              <a class="manual-link os-linux" href="#">Linux (.pkg.tar.zst)</a>
+            </div>
+          </div>
+          <p class="download-note">
+            The desktop app wraps yggdrasil in Electron and auto-updates from
+            GitHub Releases. Unsigned installers: on Windows click “More info →
+            Run anyway”; on macOS right-click → “Open”.
+          </p>
+        </div>
+      </section>
     </div>
 
     <figure class="hero-tree" aria-label="A drawing of a tree: trunk and branches above the ground line, roots reaching below toward the data files that feed it.">

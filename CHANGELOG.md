@@ -8,6 +8,92 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Electron desktop wrapper**: `electron/` serves the production Next.js build
+  (standalone output) from Electron's main process on localhost, with window
+  controls, GitHub Release update checks/downloads via `electron-updater`,
+  external-link handling, and a user-selectable data directory (`~/.yggdrasil`
+  by default, parity with `install.sh` / `install.ps1`). Cross-platform
+  packaging via electron-builder (macOS DMG, Windows NSIS `.exe`, Linux Arch
+  `pacman`) with GitHub Actions publishing on releases. Scripts:
+  `pnpm electron:dev`, `pnpm electron:build`,
+  `scripts/setup-electron-secrets.sh` (configures GitHub release secrets;
+  empty defaults = free unsigned installers — users bypass SmartScreen /
+  Gatekeeper warnings manually).
+
+- **Website download button**: `site/` landing page now has an auto-detecting
+  desktop download card. It reads the user's OS from the browser, fetches the
+  latest release assets from the GitHub API, and serves the matching installer
+  (`.dmg` on macOS, `.exe` on Windows, `.pkg.tar.zst` on Linux). Falls back to
+  manual OS links if detection or the API fails.
+
+### Fixed
+
+- **MCP OAuth discovery**: servers that don't publish RFC 9728 protected resource
+  metadata at well-known URLs now fall back to parsing the `WWW-Authenticate:
+  Bearer resource_metadata="..."` header (RFC 9728) on 401/403 responses.
+  Discovery requests now send the `MCP-Protocol-Version` header, matching the
+  @ai-sdk/mcp client. Error messages distinguish "server doesn't support OAuth"
+  from "discovery endpoint unreachable" instead of a generic 404 warning.
+
+- **Reasoning effort auto-classification**: data-destroying commands (`rm -rf`,
+  `drop table`, `truncate`, etc.) now floor at `high` effort regardless of
+  keyword tier; keyword collisions are capped via exclusion rules (e.g. "CSS
+  race condition" stays `medium`, not `xhigh`); follow-up prompts like "make it
+  production-ready" elevate one tier when the prior turn generated code. The
+  `recentHistory` context field carries conversation turns into the classifier.
+
+### Added
+
+- **AI SDK Core v7 — remaining gaps closed**: 9 new API routes expose the full
+  AI SDK Core v7 surface (embeddings, reranking, file uploads, workflow agent,
+  skills, provider management, code mode, image generation, realtime audio,
+  transcription, speech synthesis, translation, video generation, batch
+  processing, and testing/mock models) at `/api/ai/*` and `/api/embeddings/*`.
+  Installed `@ai-sdk/code-mode@^1.0.140` for the code mode route.
+
+- **AI SDK Core v7 — streamText/generateText top-level feature parity**: Closed
+  all remaining gaps between Yggdrasil's chat/project harness usage and the AI
+  SDK Core v7 `streamText()`/`generateText()` API surface:
+  - `toolChoice` at top level (`'auto' | 'required' | 'none' | { type: 'tool', toolName }`)
+  - `activeTools` at top level (limit which tools the model can call)
+  - `toolOrder` at top level (stable ordering for provider caching)
+  - `abortSignal` passed to `streamText`/`generateText` via a registry-owned
+    `AbortSignal` (cancel via stop endpoint, not `req.signal` — avoiding the
+    classic resume bug)
+  - `include.requestMessages` / `include.requestBody` / `include.responseBody`
+    / `include.rawChunks` for debug/retained body info
+  - `onChunk` callback for per-chunk stream processing
+  - Telemetry per-call `functionId` and per-call `integrations` (DevTools)
+  - `stream: false` support in both chat routes, falling through to
+    `generateText()` via a new `executeHarnessGenerate()` / `createHarnessGenerateLoop()`
+    wrapper in `src/lib/ai/harness-loop.ts`
+  - Stream registry gains `getOrCreateStreamAbortController()` for server-side
+    cancellation without coupling to the client request signal.
+
+- **AI SDK Harness — Claude Code/Codex-class engine for Projects harness**:
+  Added `@ai-sdk/harness` + `@ai-sdk/harness-cline` + `@ai-sdk/sandbox-just-bash`
+  as an in-process coding harness engine behind `PROJECT_HARNESS_AGENT=true`.
+  `HarnessAgent` runs Cline on local disk directories (no network sandbox
+  required), with host-executed project tools (`bash`, `file_operations`,
+  `manage_tasks`, `create_artifact`, `web_search`, `web_fetch`), HMAC-signed
+  tool approval (`experimental_toolApprovalSecret`), skills via
+  `callOptionsSchema`/`prepareCall`, and durable turns via
+  `@ai-sdk/workflow-harness` (`runHarnessAgentStep`,
+  `runHarnessAgentTimeSlice`, `createHarnessWorkflowState`,
+  `finalizeHarnessWorkflow`). The fallback `streamText` path remains the default
+  until the harness-agent path passes exit criteria (≥ 20 consecutive durable
+  runs, zero resume failures, no 409/reconciliation anomalies).
+
+- **Document text extraction — PDF, DOCX, XLSX, PPTX**: the model can now read text
+  from Office documents and PDFs attached to chats. Extraction runs server-side
+  in `src/lib/ai/attachments.ts` using `pdf-parse`, `mammoth`, `xlsx`, and
+  `adm-zip` (no LibreOffice or system dependencies required). Extracted text is
+  merged into the conversation as `[Attached File: …]` markdown blocks, with a
+  25 MB size cap and graceful fallback that preserves the raw file part if
+  extraction fails or yields no text.
+
 ## [0.7.10] - 2026-11-07
 
 ### Fixed

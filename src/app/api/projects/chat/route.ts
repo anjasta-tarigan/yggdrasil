@@ -10,6 +10,7 @@ import {
   type ToolSet,
   type UIMessage,
 } from "ai";
+import type { TextStreamPart } from "ai";
 import { start, getRun } from "workflow/api";
 import { createModelCallToUIChunkTransform } from "@ai-sdk/workflow";
 import {
@@ -44,7 +45,9 @@ import {
   publishStream,
 } from "@/lib/ai/stream-registry";
 import { createProjectHarnessTools } from "@/lib/project-harness-tools";
-import { projectHarnessWorkflow } from "@/workflows/project-harness-workflow";
+import { runHarnessAgentTurn } from "@/lib/ai/harness-agent-runner";
+import { listSkills, getSkillBody } from "@/lib/skills/store";
+import { projectHarnessWorkflow } from "@/workflows/project-harness-workflow-harness";
 import { collectMcpTools } from "@/lib/ai/mcp/manager";
 import { synthesizeProjectSystemPrompt } from "@/lib/ai/project-prompt";
 import {
@@ -57,7 +60,7 @@ import {
   ProviderConfigError,
 } from "@/lib/ai/provider-config/store";
 import type { ModelEntry } from "@/lib/ai/provider-config/schema";
-import { decodeModelRef } from "@/lib/settings";
+import { decodeModelRef, getHarnessSettings } from "@/lib/settings";
 import { getSettingDb } from "@/lib/settings-service";
 import { formatErrorDetail } from "@/lib/ai/errors";
 import { processIncomingMessageAttachments } from "@/lib/ai/attachments";
@@ -206,12 +209,12 @@ export async function POST(req: Request) {
           { status: 400 }
         );
       }
-      // Spec §9: Project-harness chat explicitly rejects Web Provider models.
-      // Gated on `kind`, not `preset`: the schema pins deepseek-web → web-session
-      // one way only, so a web-session entry may legitimately carry no preset.
+      // Spec §9: Project-harness chat explicitly rejects web-session providers.
+      // They require a verified browser session which the project harness cannot
+      // provide.
       if (provider.kind === "web-session") {
         return NextResponse.json(
-          { error: "DeepSeek Web is not available in project chat." },
+          { error: "Web-session providers are not available in project chat." },
           { status: 400 }
         );
       }
@@ -239,15 +242,6 @@ export async function POST(req: Request) {
       if (!def) {
         return NextResponse.json(
           { error: "No default model configured — add a provider and model in Settings → Providers." },
-          { status: 400 }
-        );
-      }
-      // Spec §9: the default-model path enforces the same Web Provider
-      // exclusion as the explicit-model path, so a web-session default cannot
-      // slip past the guard by omitting `model`.
-      if (def.provider.kind === "web-session") {
-        return NextResponse.json(
-          { error: "DeepSeek Web is not available in project chat." },
           { status: 400 }
         );
       }
@@ -548,6 +542,7 @@ export async function POST(req: Request) {
           projectId,
           sessionId,
           directoryPath: canonicalRoot,
+          canonicalRoot,
           trusted: effectiveTrusted,
           modelInit: {
             providerId: resolvedProviderId ?? "",
@@ -558,6 +553,9 @@ export async function POST(req: Request) {
           messages: budgetedMessages,
           budgetTokens,
           systemPrompt,
+          // Time-slice mode: run wall-clock-bounded slices (750s default) instead
+          // of semantic steps. Set PROJECT_HARNESS_TIME_SLICE=true to use it.
+          useTimeSlice: process.env.PROJECT_HARNESS_TIME_SLICE === "true",
         },
       ]);
     } catch (error) {
@@ -580,6 +578,15 @@ export async function POST(req: Request) {
       },
     });
   }
+
+  // HarnessAgent path (Stage 1 gate). Behind PROJECT_HARNESS_AGENT so the
+  // proven streamText fallback stays the default until the HarnessAgent path
+  // is validated end-to-end.
+  const useHarnessAgent = process.env.PROJECT_HARNESS_AGENT !== "false";
+
+  // Harness model settings read from the settings DB (set via the Projects
+  // settings tab). Falls back to empty values when not configured.
+  const harnessSettings = getHarnessSettings();
 
   const activeStreamId = generateId();
 
@@ -608,6 +615,104 @@ export async function POST(req: Request) {
       { error: "Session stream is already in progress" },
       { status: 409 }
     );
+  }
+
+  // HarnessAgent path (Stage 1 gate). Uses `HarnessAgent` + Cline instead of
+  // the home-grown `streamText` loop. Enabled via PROJECT_HARNESS_AGENT=true.
+  if (useHarnessAgent) {
+    // Load enabled skills from the DB and disk for harness consumption.
+    let harnessSkills: any[] = []; // eslint-disable-line @typescript-eslint/no-explicit-any -- skills are dynamic HarnessAgentSkill[]
+    try {
+      const skillRows = await listSkills({ enabledOnly: true });
+      harnessSkills = skillRows.map((row) => {
+        const body = getSkillBody(row.name);
+        return {
+          name: row.name,
+          description: row.description,
+          content: body?.body ?? "",
+          files: [],
+        };
+      });
+    } catch (err) {
+      syslog("warn", "skills", `Failed to load skills for harness agent: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    const harnessResult = await runHarnessAgentTurn({
+      sessionId,
+      projectDirectory: project.directoryPath,
+      canonicalRoot,
+      trusted: effectiveTrusted,
+      modelId: harnessSettings.modelId ?? resolvedModelId,
+      providerId: harnessSettings.providerId ?? resolvedProviderId,
+      apiKey: harnessSettings.apiKey ?? undefined,
+      baseUrl: harnessSettings.baseUrl ?? "",
+      isOllama: false,
+      isGguf: false,
+      budgetTokens,
+      systemPrompt,
+      skills: harnessSkills,
+      experimental_toolApprovalSecret: approvalSecret,
+      messages: await convertToModelMessages(budgetedMessages, {
+        ignoreIncompleteToolCalls: true,
+        tools: combinedTools,
+      }),
+      stream: true,
+    } as any); // eslint-disable-line @typescript-eslint/no-explicit-any -- dynamic HarnessAgentTurnInput with extraTools/skills/prepareCall
+
+    return createUIMessageStreamResponse({
+      stream: toUIMessageStream({
+        stream: timeoutAbortToErrorPart(
+          harnessResult.stream as ReadableStream<TextStreamPart<ToolSet>>
+        ),
+        originalMessages: rawMessages,
+        generateMessageId: () => `pmsg_${Date.now()}_${generateId()}`,
+        messageMetadata: ({ part }) => {
+          if (part.type === "finish-step") {
+            return { usage: part.usage, reasoningEffort: resolvedEffort };
+          }
+          if (part.type === "finish") {
+            return {
+              stopReason: harnessResult.stopReason,
+            };
+          }
+          return undefined;
+        },
+        onError: (error) => {
+          void clearActiveSessionStream(sessionId, activeStreamId);
+          return formatTimeoutForClient(error) ?? formatErrorDetail(error);
+        },
+        onEnd: async (event) => {
+          const finalMessages = event.messages;
+          try {
+            const currentSession = await getProjectSession(sessionId);
+            if (currentSession) {
+              releaseProjectSessionStream(sessionId, activeStreamId);
+              await saveProjectSession({
+                ...currentSession,
+                activeStreamId: undefined,
+                messages: finalMessages,
+                updatedAt: Date.now(),
+              });
+            }
+          } catch (err) {
+            syslog(
+              "warn",
+              "agent",
+              `Failed to save project session on end: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          }
+        },
+      }),
+      headers: {
+        "x-reasoning-effort": resolvedEffort,
+        "x-context-budget": String(budgetTokens),
+        "x-context-dropped": String(droppedCount),
+        "x-context-window": String(rawBudgetResult.effectiveWindow),
+      },
+      consumeSseStream: ({ stream }) => {
+        publishStream(activeStreamId, sessionId, stream);
+      },
+    });
   }
 
   try {

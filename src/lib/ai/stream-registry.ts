@@ -62,6 +62,7 @@ const LIVE_TTL_MS = 10 * 60 * 1000;
 const SWEEP_INTERVAL_MS = 60 * 1000;
 
 const entries = new Map<string, RegistryEntry>();
+const pendingAbortControllers = new Map<string, AbortController>();
 let sweeper: ReturnType<typeof setInterval> | null = null;
 
 function startSweeper(): void {
@@ -93,6 +94,23 @@ function startSweeper(): void {
 }
 
 /**
+ * Retrieve or create an AbortController for a pending stream before it begins
+ * generating. This allows server-side cancellation via the stop endpoint to
+ * signal `streamText`'s `abortSignal` without coupling it to `req.signal`
+ * (which would trigger the classic resume bug on client disconnects).
+ */
+export function getOrCreateStreamAbortController(streamId: string): AbortController {
+  const existing = entries.get(streamId);
+  if (existing) return existing.controller;
+  let controller = pendingAbortControllers.get(streamId);
+  if (!controller) {
+    controller = new AbortController();
+    pendingAbortControllers.set(streamId, controller);
+  }
+  return controller;
+}
+
+/**
  * Publish a stream for resumption. `sseStream` must be a branch that
  * stays readable after the HTTP response closes — the
  * `consumeSseStream` callback provides exactly that. The registry
@@ -101,7 +119,8 @@ function startSweeper(): void {
 export function publishStream(
   streamId: string,
   chatIdOrStream: string | ReadableStream<string>,
-  maybeSseStream?: ReadableStream<string>
+  maybeSseStream?: ReadableStream<string>,
+  externalController?: AbortController
 ): void {
   const chatId = typeof chatIdOrStream === "string" ? chatIdOrStream : streamId;
   const sseStream = (
@@ -111,7 +130,11 @@ export function publishStream(
   const stale = entries.get(streamId);
   if (stale) cancelEntry(stale);
 
-  const controller = new AbortController();
+  const controller =
+    externalController ??
+    pendingAbortControllers.get(streamId) ??
+    new AbortController();
+  pendingAbortControllers.delete(streamId);
   let stopSignal: () => void = () => {};
   const stopped = new Promise<void>((resolve) => {
     stopSignal = resolve;
@@ -239,6 +262,7 @@ export function attachStream(
 /** Internal: tear an entry down (cancel path shared by API + supersede). */
 function cancelEntry(entry: RegistryEntry): void {
   entries.delete(entry.streamId);
+  pendingAbortControllers.delete(entry.streamId);
   entry.stopSignal(); // unblocks the pump's read race
   try {
     entry.controller.abort();
@@ -264,8 +288,15 @@ function cancelEntry(entry: RegistryEntry): void {
 
 /** Cancel the generation behind a stream and forget it. */
 export function cancelStream(streamId: string): boolean {
+  const pending = pendingAbortControllers.get(streamId);
+  if (pending) {
+    try {
+      pending.abort();
+    } catch {}
+    pendingAbortControllers.delete(streamId);
+  }
   const entry = entries.get(streamId);
-  if (!entry) return false;
+  if (!entry) return Boolean(pending);
   cancelEntry(entry);
   return true;
 }
@@ -286,6 +317,12 @@ export function activeStreamIds(): Array<{ chatId: string; streamId: string }> {
 
 /** Test hook: drop everything (between-tests isolation). */
 export function resetStreamRegistry(): void {
+  for (const controller of pendingAbortControllers.values()) {
+    try {
+      controller.abort();
+    } catch {}
+  }
+  pendingAbortControllers.clear();
   for (const entry of [...entries.values()]) {
     cancelEntry(entry);
   }
@@ -301,6 +338,7 @@ export const streamRegistry = {
   cancelStream,
   publishStream,
   attachStream,
+  getOrCreateStreamAbortController,
   has: hasStream,
   hasStream,
   activeStreamIds,
