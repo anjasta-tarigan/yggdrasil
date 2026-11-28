@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Windows, and Linux; `scripts/electron-build.mjs` copies assets into
   `dist/electron/` so they resolve at runtime.
 
+- **Collapsible MCP server cards**: each configured MCP server card in the
+  MCP settings page now collapses/expands so you can hide details you don't
+  need right now.
+
 ## [v0.8.19] - 2026-11-28
 
 ### Added
