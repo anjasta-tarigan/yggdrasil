@@ -364,7 +364,7 @@ export function McpAuthDialog({
               variant="outline"
               className="w-full justify-start"
               onClick={handleOAuth}
-              disabled={busy}
+              disabled={busy || !!discoveryError}
             >
               <SealCheck className="size-4 mr-2" />
               OAuth
