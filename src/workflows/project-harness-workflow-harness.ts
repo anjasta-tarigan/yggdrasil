@@ -22,10 +22,11 @@ import {
   createHarnessWorkflowState,
   finalizeHarnessWorkflow,
   runHarnessAgentStep,
+  runHarnessAgentTimeSlice,
   type HarnessWorkflowState,
 } from "@ai-sdk/workflow-harness";
 import { HarnessAgent } from "@ai-sdk/harness/agent";
-import type { UIMessage } from "ai";
+import { isStepCount, type UIMessage } from "ai";
 import { createProjectHarnessAgent } from "@/lib/ai/harness-agent";
 import { loadRegistry, resolveApiKey } from "@/lib/ai/provider-config/store";
 
@@ -55,6 +56,8 @@ export interface ProjectHarnessInput {
   messages: UIMessage[];
   budgetTokens: number;
   systemPrompt: string;
+  /** When true, run time-boxed slices (750s default) instead of semantic steps. */
+  useTimeSlice?: boolean;
 }
 
 /**
@@ -109,10 +112,14 @@ function buildHarnessAgent(options: {
   modelInit: DurableModelInit;
   budgetTokens: number;
   systemPrompt: string;
+  /** When true (time slices), omit `stopWhen` so the agent runs until the
+   *  time slice budget expires. When false (semantic steps), set
+   *  `stopWhen: isStepCount(1)` for one step per call. */
+  useTimeSlice?: boolean;
 }): HarnessAgent {
-  const { projectDirectory, canonicalRoot, trusted, modelInit, budgetTokens, systemPrompt } = options;
+  const { projectDirectory, canonicalRoot, trusted, modelInit, budgetTokens, systemPrompt, useTimeSlice } = options;
 
-  return createProjectHarnessAgent({
+  const agent = createProjectHarnessAgent({
     projectDirectory,
     canonicalRoot,
     trusted,
@@ -125,6 +132,15 @@ function buildHarnessAgent(options: {
     budgetTokens,
     systemPrompt,
   }).agent;
+
+  // Semantic steps: one agent step per call. Time slices: let the agent run
+  // until the time slice budget expires (no stopWhen).
+  if (!useTimeSlice) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic agent options
+    (agent as any).stopWhen = isStepCount(1);
+  }
+
+  return agent;
 }
 
 /**
@@ -164,17 +180,34 @@ export async function projectHarnessWorkflow(
 
   // Loop until the turn finishes.
   while (state.status !== "finished" && state.status !== "failed") {
-    state = await runHarnessAgentStep({
-      agent: buildHarnessAgent({
-        projectDirectory: input.directoryPath,
-        canonicalRoot: input.canonicalRoot,
-        trusted: input.trusted,
-        modelInit,
-        budgetTokens: input.budgetTokens,
-        systemPrompt: input.systemPrompt,
-      }),
-      state,
-    });
+    if (input.useTimeSlice) {
+      state = await runHarnessAgentTimeSlice({
+        agent: buildHarnessAgent({
+          projectDirectory: input.directoryPath,
+          canonicalRoot: input.canonicalRoot,
+          trusted: input.trusted,
+          modelInit,
+          budgetTokens: input.budgetTokens,
+          systemPrompt: input.systemPrompt,
+          useTimeSlice: true,
+        }),
+        state,
+        timeSliceSeconds: 750,
+      });
+    } else {
+      state = await runHarnessAgentStep({
+        agent: buildHarnessAgent({
+          projectDirectory: input.directoryPath,
+          canonicalRoot: input.canonicalRoot,
+          trusted: input.trusted,
+          modelInit,
+          budgetTokens: input.budgetTokens,
+          systemPrompt: input.systemPrompt,
+          useTimeSlice: false,
+        }),
+        state,
+      });
+    }
   }
 
   // Finalize and return the result.

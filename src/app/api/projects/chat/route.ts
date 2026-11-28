@@ -553,6 +553,9 @@ export async function POST(req: Request) {
           messages: budgetedMessages,
           budgetTokens,
           systemPrompt,
+          // Time-slice mode: run wall-clock-bounded slices (750s default) instead
+          // of semantic steps. Set PROJECT_HARNESS_TIME_SLICE=true to use it.
+          useTimeSlice: process.env.PROJECT_HARNESS_TIME_SLICE === "true",
         },
       ]);
     } catch (error) {
