@@ -90,7 +90,11 @@ jobs:
           # Disable -Werror=comment for GCC's Node.js header warnings.
           CXXFLAGS: -Wno-error=comment
 
+      # Rename .pacman → .pkg.tar.zst so Arch Linux's pacman can install them.
+      # fpm outputs .pacman extension which pacman -U does not accept.
+      - run: for f in release/*.pacman; do mv "$f" "${f%.pacman}.pkg.tar.zst"; done
+
       - uses: actions/upload-artifact@v4
         with:
           name: yggdrasil-linux
-          path: release/*.pacman
+          path: release/*.pkg.tar.zst
