@@ -15,6 +15,7 @@ import {
   Gear,
   Info,
   Plugs,
+  Terminal,
   Wrench,
 } from "@phosphor-icons/react";
 
@@ -27,6 +28,7 @@ export const SETTINGS_TABS = [
   { value: "reranker", label: "Reranker", icon: Funnel },
   { value: "database", label: "Database", icon: Database },
   { value: "tools", label: "Tools", icon: Wrench },
+  { value: "projects", label: "Projects", icon: Terminal },
   { value: "about", label: "About", icon: Info },
 ] as const satisfies ReadonlyArray<{
   value: string;
@@ -49,6 +51,8 @@ export const SETTINGS_TAB_INTROS: Record<SettingsTab, string> = {
     "Conversations, settings and memories persist in a local SQLite database on this server. Statistics are read live from the database file.",
   tools:
     "Toggle the tools the assistant may call, and configure the web_search provider chain.",
+  projects:
+    "Configure which model provider and model the Projects coding harness (Cline) uses, plus an optional custom base URL and API key.",
   about: "About this Alya instance.",
 };
 

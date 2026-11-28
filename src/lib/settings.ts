@@ -32,6 +32,7 @@ import type {
   EmbeddingBlock,
 } from "@/lib/ai/provider-config/schema";
 import { NIM_BASE_URL } from "@/lib/ai/provider-config/schema";
+import { getSettingDb } from "@/lib/settings-service";
 
 /** Id of the built-in provider served by this app's own environment. */
 export const SERVER_PROVIDER_ID = "server";
@@ -70,8 +71,6 @@ export const NIM_PRESET = "nvidia-nim";
 export { NIM_BASE_URL };
 
 export type EmbeddingProviderKind = "server" | "openai-compatible" | "ollama" | "onnx";
-
-/** Redacted key rows returned to the browser; key values stay server-side. */
 export type WebSearchApiKeyView = { id: string; configured: true };
 export type WebSearchProviderEntry = Omit<WebSearchProviderConfig, "apiKey" | "apiKeys"> & {
   apiKeys?: WebSearchApiKeyView[];
@@ -555,6 +554,48 @@ export async function saveHarnessAutoTrust(enabled: boolean): Promise<void> {
     }
   } catch (error) {
     console.warn("Failed to persist harness auto-trust setting; re-syncing from server", error);
+    void hydrateSettings();
+    throw error;
+  }
+}
+
+/** Harness-specific settings stored in the settings DB. */
+export type HarnessSettings = {
+  providerId?: string;
+  modelId?: string;
+  baseUrl?: string;
+  /** Write-only: non-empty stores it server-side; never read back. */
+  apiKey?: string;
+};
+
+/** Read harness settings from the settings DB. */
+export function getHarnessSettings(): HarnessSettings {
+  const stored = getSettingDb("harness") as
+    | HarnessSettings
+    | undefined;
+  return {
+    providerId: stored?.providerId ?? undefined,
+    modelId: stored?.modelId ?? undefined,
+    baseUrl: stored?.baseUrl ?? undefined,
+    apiKey: stored?.apiKey ?? undefined,
+  };
+}
+
+/** Persist harness settings. The API key is encrypted at rest. */
+export async function saveHarnessSettings(settings: HarnessSettings): Promise<void> {
+  cache.harnessAutoTrust = cache.harnessAutoTrust; // no-op, kept for symmetry
+  try {
+    const res = await fetch("/api/settings", {
+      body: JSON.stringify({ harness: settings }),
+      headers: { "Content-Type": "application/json" },
+      method: "PUT",
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(data?.error ?? `HTTP ${res.status}`);
+    }
+  } catch (error) {
+    console.warn("Failed to persist harness settings; re-syncing from server", error);
     void hydrateSettings();
     throw error;
   }

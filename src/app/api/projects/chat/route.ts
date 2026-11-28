@@ -60,7 +60,7 @@ import {
   ProviderConfigError,
 } from "@/lib/ai/provider-config/store";
 import type { ModelEntry } from "@/lib/ai/provider-config/schema";
-import { decodeModelRef } from "@/lib/settings";
+import { decodeModelRef, getHarnessSettings } from "@/lib/settings";
 import { getSettingDb } from "@/lib/settings-service";
 import { formatErrorDetail } from "@/lib/ai/errors";
 import { processIncomingMessageAttachments } from "@/lib/ai/attachments";
@@ -584,6 +584,10 @@ export async function POST(req: Request) {
   // is validated end-to-end.
   const useHarnessAgent = process.env.PROJECT_HARNESS_AGENT === "true";
 
+  // Harness model settings read from the settings DB (set via the Projects
+  // settings tab). Falls back to empty values when not configured.
+  const harnessSettings = getHarnessSettings();
+
   const activeStreamId = generateId();
 
   // Atomically claim the stream via a conditional UPDATE
@@ -638,10 +642,10 @@ export async function POST(req: Request) {
       projectDirectory: project.directoryPath,
       canonicalRoot,
       trusted: effectiveTrusted,
-      modelId: resolvedModelId,
-      providerId: resolvedProviderId,
-      apiKey: undefined,
-      baseUrl: "",
+      modelId: harnessSettings.modelId ?? resolvedModelId,
+      providerId: harnessSettings.providerId ?? resolvedProviderId,
+      apiKey: harnessSettings.apiKey ?? undefined,
+      baseUrl: harnessSettings.baseUrl ?? "",
       isOllama: false,
       isGguf: false,
       budgetTokens,

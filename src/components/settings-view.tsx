@@ -7,6 +7,7 @@ import {
   DatabaseTab,
   EmbeddingTab,
   GeneralTab,
+  ProjectsTab,
   ProviderTab,
   RerankerTab,
   type EmbeddingSource,
@@ -621,6 +622,10 @@ export function SettingsView({
                       wsSaveError={wsSaveError}
                       wsSaved={wsSaved}
                     />
+                  </TabsContent>
+
+                  <TabsContent className="space-y-4" value="projects">
+                    <ProjectsTab />
                   </TabsContent>
 
                   <TabsContent value="about">
