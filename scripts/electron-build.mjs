@@ -73,7 +73,7 @@ if (!fs.existsSync(standaloneEntry)) {
   process.exit(1);
 }
 
-const packResult = spawnSync(ELECTRON_BUILDER, ...buildArgs, {
+const packResult = spawnSync(ELECTRON_BUILDER, buildArgs, {
   stdio: "inherit",
   env: process.env,
   cwd: ROOT,
