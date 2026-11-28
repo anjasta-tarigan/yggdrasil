@@ -79,7 +79,7 @@ jobs:
       - run: rm -rf node_modules/node-liblzma
 
       # electron-builder on Linux needs these for packaging.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfuse2 fuse3 fakeroot
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfuse2 fuse3 fakeroot libarchive-tools
 
       - name: Build & publish Electron installer
         run: >-
