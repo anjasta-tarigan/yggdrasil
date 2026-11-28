@@ -93,4 +93,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: yggdrasil-linux
-          path: release/**
+          path: release/*.pkg.tar.zst
