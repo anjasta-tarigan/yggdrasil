@@ -34,7 +34,7 @@ const buildArgs = process.argv.slice(2);
 // 1. Standalone Next.js build consumed by Electron's main process.
 const buildEnv = { ...process.env, YGGDRASIL_ELECTRON: "1" };
 const buildResult = spawnSync(process.execPath, [
-  fileURLToPath(new URL("./scripts/build.mjs", import.meta.url)),
+  fileURLToPath(new URL("build.mjs", import.meta.url)),
   "--single-worker",
 ], {
   stdio: "inherit",
