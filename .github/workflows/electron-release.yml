@@ -6,32 +6,6 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24.x"
-          cache: "pnpm"
-      - run: corepack enable pnpm && pnpm approve-builds && pnpm install --frozen-lockfile
-      # macOS code signing via GitHub secrets (best effort; unsigned if not set).
-      # electron-builder auto-discovers a signing identity from the keychain when
-      # CSC_LINK / CSC_KEY_PASSWORD are not provided.
-      - run: >-
-          pnpm electron:build --publish=always
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: yggdrasil-macos
-          path: release/*.dmg
-
   build-windows:
     runs-on: windows-latest
     steps:
@@ -39,8 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24.x"
-          cache: "pnpm"
-      - run: corepack enable pnpm && pnpm approve-builds && pnpm install --frozen-lockfile
+      - run: corepack enable pnpm && pnpm install --frozen-lockfile
       # Decode the Windows Authenticode certificate (.p12) from a base64 secret
       # into a temp file, then point CSC_LINK at it so electron-builder signs
       # the NSIS .exe installer. Unsigned if the secret is absent.
@@ -72,8 +45,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24.x"
-          cache: "pnpm"
-      - run: corepack enable pnpm && pnpm approve-builds && pnpm install --frozen-lockfile
+      - run: corepack enable pnpm && pnpm install --frozen-lockfile
       # electron-builder on Linux needs these for packaging.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfuse2 fuse3 fakeroot
       - run: >-
