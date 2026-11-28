@@ -32,6 +32,12 @@ const nextConfig: NextConfig = {
     "@modelcontextprotocol/sdk",
     // PostHog SDK with native module dependencies.
     "posthog-node",
+    // pkce-challenge has package exports that don't match Turbopack conditions.
+    "pkce-challenge",
+    // AI SDK harness packages depend on Node.js modules — externalize.
+    "@ai-sdk/harness",
+    "@ai-sdk/harness-cline",
+    "@ai-sdk/sandbox-just-bash",
     // Dev-only packages — exclude from the production bundle.
     "vitest",
     "@testing-library/*",
