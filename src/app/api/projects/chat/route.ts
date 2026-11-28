@@ -582,7 +582,7 @@ export async function POST(req: Request) {
   // HarnessAgent path (Stage 1 gate). Behind PROJECT_HARNESS_AGENT so the
   // proven streamText fallback stays the default until the HarnessAgent path
   // is validated end-to-end.
-  const useHarnessAgent = process.env.PROJECT_HARNESS_AGENT === "true";
+  const useHarnessAgent = process.env.PROJECT_HARNESS_AGENT !== "false";
 
   // Harness model settings read from the settings DB (set via the Projects
   // settings tab). Falls back to empty values when not configured.
