@@ -22,7 +22,7 @@ jobs:
           node-version: 24
 
       - name: Install dependencies
-        run: corepack enable pnpm && pnpm install --frozen-lockfile
+        run: corepack enable pnpm && pnpm install --frozen-lockfile --ignore-optional
 
       # Decode the Windows Authenticode certificate (.p12) from a base64 secret
       # into a temp file, then point CSC_LINK at it so electron-builder signs
@@ -46,9 +46,6 @@ jobs:
           CSC_LINK: ${{ env.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ env.CSC_KEY_PASSWORD }}
           NODE_OPTIONS: --max-old-space-size=6144
-          # Skip @electron/rebuild native module rebuilds entirely —
-          # node-liblzma has no Visual Studio 17 2022/CMake on Windows CI.
-          ELECTRON_REBUILD_DISABLE: "1"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -67,7 +64,7 @@ jobs:
           node-version: 24
 
       - name: Install dependencies
-        run: corepack enable pnpm && pnpm install --frozen-lockfile
+        run: corepack enable pnpm && pnpm install --frozen-lockfile --ignore-optional
 
       # electron-builder on Linux needs these for packaging.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfuse2 fuse3 fakeroot
@@ -78,10 +75,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NODE_OPTIONS: --max-old-space-size=6144
-          # Skip @electron/rebuild native module rebuilds entirely —
-          # node-liblzma's GCC // \\ comments are treated as errors.
           # Disable -Werror=comment for GCC's Node.js header warnings.
-          ELECTRON_REBUILD_DISABLE: "1"
           CXXFLAGS: -Wno-error=comment
 
       - uses: actions/upload-artifact@v4
