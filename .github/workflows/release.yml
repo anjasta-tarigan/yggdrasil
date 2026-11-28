@@ -91,7 +91,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: corepack enable && pnpm install --frozen-lockfile
 
       - name: Generate Next.js route types
         # `LayoutProps<"/">` and friends are generated into .next/types, so a
