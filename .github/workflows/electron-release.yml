@@ -12,12 +12,19 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
+    timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
         with:
           node-version: "24.x"
-      - run: corepack enable pnpm && pnpm install --frozen-lockfile
+          cache: pnpm
+
+      - name: Install dependencies
+        run: corepack enable pnpm && pnpm install --frozen-lockfile
+
       # Decode the Windows Authenticode certificate (.p12) from a base64 secret
       # into a temp file, then point CSC_LINK at it so electron-builder signs
       # the NSIS .exe installer. Unsigned if the secret is absent.
@@ -31,12 +38,16 @@ jobs:
             $env:CSC_KEY_PASSWORD = "${{ secrets.CSC_KEY_PASSWORD }}"
           }
         shell: pwsh
-      - run: >-
-          TURBOPACK=0 pnpm electron:build --publish=always
+
+      - name: Build & publish Electron installer
+        run: >-
+          pnpm electron:build --publish=always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_LINK: ${{ env.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ env.CSC_KEY_PASSWORD }}
+          NODE_OPTIONS: --max-old-space-size=6144
+
       - uses: actions/upload-artifact@v4
         with:
           name: yggdrasil-windows
@@ -44,18 +55,29 @@ jobs:
 
   build-linux:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
         with:
           node-version: "24.x"
-      - run: corepack enable pnpm && pnpm install --frozen-lockfile
+          cache: pnpm
+
+      - name: Install dependencies
+        run: corepack enable pnpm && pnpm install --frozen-lockfile
+
       # electron-builder on Linux needs these for packaging.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfuse2 fuse3 fakeroot
-      - run: >-
-          TURBOPACK=0 pnpm electron:build --publish=always
+
+      - name: Build & publish Electron installer
+        run: >-
+          pnpm electron:build --publish=always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_OPTIONS: --max-old-space-size=6144
+
       - uses: actions/upload-artifact@v4
         with:
           name: yggdrasil-linux
