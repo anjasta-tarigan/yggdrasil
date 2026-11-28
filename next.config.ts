@@ -38,6 +38,13 @@ const nextConfig: NextConfig = {
     "@ai-sdk/harness",
     "@ai-sdk/harness-cline",
     "@ai-sdk/sandbox-just-bash",
+    // Node.js built-in modules used by AI SDK harness packages — externalize.
+    "node:sqlite",
+    "node:path",
+    "node:fs",
+    "node:crypto",
+    "node:child_process",
+    "node:fs/promises",
     // Dev-only packages — exclude from the production bundle.
     "vitest",
     "@testing-library/*",
