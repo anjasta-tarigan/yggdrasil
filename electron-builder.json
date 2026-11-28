@@ -48,7 +48,6 @@
       { "target": "nsis", "arch": ["x64"] }
     ],
     "artifactName": "${productName}-${version}-${arch}.${ext}",
-    "publisherDisplayName": "SLT Developer",
     "icon": "electron/assets/icon.png"
   },
   "linux": {
@@ -58,16 +57,6 @@
     "artifactName": "${productName}-${version}-${arch}.${ext}",
     "category": "Network",
     "description": "Yggdrasil — local AI harness desktop app",
-    "icon": "electron/assets/icon.png",
-    "depends": [
-      "gtk3",
-      "libnotify",
-      "nss",
-      "libxss",
-      "libxtst",
-      "xdg-utils",
-      "at-spi2-core",
-      "libatspi2.0-0"
-    ]
+    "icon": "electron/assets/icon.png"
   }
 }
