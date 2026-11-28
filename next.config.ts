@@ -30,6 +30,8 @@ const nextConfig: NextConfig = {
     "@mongodb-js/zstd",
     // MCP SDK with package exports that don't match Turbopack conditions.
     "@modelcontextprotocol/sdk",
+    // PostHog SDK with native module dependencies.
+    "posthog-node",
     // Dev-only packages — exclude from the production bundle.
     "vitest",
     "@testing-library/*",
