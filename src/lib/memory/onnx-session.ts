@@ -111,7 +111,7 @@ export function resolveDefaultExecutionProviders(): string[] {
   }
 
   if (process.platform === "win32") {
-    return ["directml", "cpu"];
+    return ["dml", "cpu"];
   }
   if (process.platform === "darwin") {
     return ["coreml", "cpu"];
@@ -381,7 +381,7 @@ export async function acquireOnnxSession(
             ? String(opts.executionProviders[0])
             : "cpu";
       } catch (err) {
-        // If preferred provider (e.g. directml, cuda, coreml) fails, fallback gracefully to cpu
+        // If preferred provider (e.g. dml, cuda, coreml) fails, fallback gracefully to cpu
         const prov = opts.executionProviders as string[] | undefined;
         if (prov && prov.length > 0 && prov[0] !== "cpu") {
           syslog(
