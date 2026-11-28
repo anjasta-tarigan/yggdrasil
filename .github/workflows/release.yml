@@ -88,13 +88,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          package-manager-cache: false
-
-      - name: Setup pnpm
-        # Version comes from the `packageManager` field in package.json; passing
-        # an explicit version here makes action-setup fail with "Multiple versions
-        # of pnpm specified".
-        uses: pnpm/action-setup@v4
+          cache: 'pnpm'
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
