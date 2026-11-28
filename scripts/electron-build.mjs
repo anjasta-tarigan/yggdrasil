@@ -25,9 +25,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const TSC = fileURLToPath(new URL("./node_modules/.bin/tsc", import.meta.url));
+const TSC = fileURLToPath(new URL("../node_modules/.bin/tsc", import.meta.url));
 const ELECTRON_BUILDER = fileURLToPath(
-  new URL("./node_modules/.bin/electron-builder", import.meta.url),
+  new URL("../node_modules/.bin/electron-builder", import.meta.url),
 );
 
 const buildArgs = process.argv.slice(2);
