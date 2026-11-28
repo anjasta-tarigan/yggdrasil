@@ -121,6 +121,24 @@ export function createScriptedChatModel(
   return new MockLanguageModelV4({
     provider: "test",
     modelId: "test-model",
+    doGenerate: async () => {
+      if (shouldThrowTimeout?.()) {
+        throw new DOMException(
+          `${timeoutLabel} timeout of ${timeoutMs}ms exceeded`,
+          "TimeoutError"
+        );
+      }
+      return {
+        content: [{ type: "text" as const, text }],
+        finishReason: { unified: "stop" as const, raw: "stop" },
+        usage: {
+          inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 1, text: 1, reasoning: 0 },
+        },
+        warnings: [],
+        rawCall: { rawPrompt: null, rawSettings: {} },
+      };
+    },
     doStream: async () => {
       if (shouldThrowTimeout?.()) {
         throw new DOMException(

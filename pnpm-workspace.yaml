@@ -1,9 +1,12 @@
 allowBuilds:
+  '@mongodb-js/zstd': set this to true or false
   '@swc/core': true
   better-sqlite3: false
   cbor-extract: true
   esbuild: true
+  node-liblzma: set this to true or false
   onnxruntime-node: true
+  protobufjs: set this to true or false
   sharp: false
   unrs-resolver: false
 

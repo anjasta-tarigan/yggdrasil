@@ -5,6 +5,7 @@ import {
   cancelStream,
   activeStreamIds,
   resetStreamRegistry,
+  streamRegistry,
 } from "../stream-registry";
 
 afterEach(() => {
@@ -123,5 +124,26 @@ describe("stream-registry", () => {
     publishStream("s6", "chat-6", chunkStream(["q"]));
     const live = activeStreamIds();
     expect(live).toEqual([{ chatId: "chat-6", streamId: "s6" }]);
+  });
+
+  it("getOrCreateStreamAbortController creates controller and cancels pending generation when cancelStream is called", () => {
+    const streamId = "pending-stream-1";
+    const controller = streamRegistry.getOrCreateStreamAbortController(streamId);
+    expect(controller).toBeDefined();
+    expect(controller.signal.aborted).toBe(false);
+
+    // Cancel before publishStream
+    expect(cancelStream(streamId)).toBe(true);
+    expect(controller.signal.aborted).toBe(true);
+  });
+
+  it("getOrCreateStreamAbortController reuses controller when stream is published", () => {
+    const streamId = "published-stream-1";
+    const controller = streamRegistry.getOrCreateStreamAbortController(streamId);
+    expect(controller.signal.aborted).toBe(false);
+
+    publishStream(streamId, "chat-pub", chunkStream(["chunk1", "chunk2"]));
+    expect(cancelStream(streamId)).toBe(true);
+    expect(controller.signal.aborted).toBe(true);
   });
 });

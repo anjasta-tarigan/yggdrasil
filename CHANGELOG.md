@@ -33,6 +33,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   processing, and testing/mock models) at `/api/ai/*` and `/api/embeddings/*`.
   Installed `@ai-sdk/code-mode@^1.0.140` for the code mode route.
 
+- **AI SDK Core v7 — streamText/generateText top-level feature parity**: Closed
+  all remaining gaps between Yggdrasil's chat/project harness usage and the AI
+  SDK Core v7 `streamText()`/`generateText()` API surface:
+  - `toolChoice` at top level (`'auto' | 'required' | 'none' | { type: 'tool', toolName }`)
+  - `activeTools` at top level (limit which tools the model can call)
+  - `toolOrder` at top level (stable ordering for provider caching)
+  - `abortSignal` passed to `streamText`/`generateText` via a registry-owned
+    `AbortSignal` (cancel via stop endpoint, not `req.signal` — avoiding the
+    classic resume bug)
+  - `include.requestMessages` / `include.requestBody` / `include.responseBody`
+    / `include.rawChunks` for debug/retained body info
+  - `onChunk` callback for per-chunk stream processing
+  - Telemetry per-call `functionId` and per-call `integrations` (DevTools)
+  - `stream: false` support in both chat routes, falling through to
+    `generateText()` via a new `executeHarnessGenerate()` / `createHarnessGenerateLoop()`
+    wrapper in `src/lib/ai/harness-loop.ts`
+  - Stream registry gains `getOrCreateStreamAbortController()` for server-side
+    cancellation without coupling to the client request signal.
+
 - **Document text extraction — PDF, DOCX, XLSX, PPTX**: the model can now read text
   from Office documents and PDFs attached to chats. Extraction runs server-side
   in `src/lib/ai/attachments.ts` using `pdf-parse`, `mammoth`, `xlsx`, and

@@ -2,6 +2,7 @@ import {
   convertToModelMessages,
   createUIMessageStreamResponse,
   generateId,
+  generateText,
   InvalidToolInputError,
   Output,
   smoothStream,
@@ -9,6 +10,7 @@ import {
   streamText,
   toUIMessageStream,
   type InferAgentUIMessage,
+  type Telemetry,
   type ToolSet,
   type UIMessage,
 } from "ai";
@@ -58,7 +60,9 @@ import {
 import { evaluateToolApproval } from "@/lib/ai/tool-policy";
 import { resolveApprovalSecret } from "@/lib/ai/approval-secret";
 import { repairToolCallInput } from "@/lib/ai/tool-repair";
-import { publishStream } from "@/lib/ai/stream-registry";
+import { publishStream, getOrCreateStreamAbortController } from "@/lib/ai/stream-registry";
+import { getDevToolsInstance } from "@/lib/ai/ai-sdk-devtools";
+import { modelMessagesToUIMessages } from "@/lib/ai/model-message-to-ui-message";
 import { inferKnownModelCapabilities } from "@/lib/ai/model-heuristics";
 import {
   clearActiveStreamIdDb,
@@ -145,13 +149,49 @@ export async function POST(req: Request) {
     timeout?: number | { totalMs?: number; stepMs?: number; firstChunkMs?: number; chunkMs?: number; toolMs?: number; tools?: Record<string, number> };
     headers?: Record<string, string>;
     /**
-     * Telemetry context filtering: selectively include runtime context and
-     * tool context properties in telemetry integrations, reducing exposure
-     * of sensitive data.
+     * Telemetry configuration: function identifier, per-call integrations,
+     * and context filtering to selectively include runtime context and
+     * tool context properties in telemetry integrations.
      */
     telemetry?: {
+      isEnabled?: boolean;
+      functionId?: string;
+      recordInputs?: boolean;
+      recordOutputs?: boolean;
       includeRuntimeContext?: Record<string, boolean>;
       includeToolsContext?: Record<string, Record<string, boolean>>;
+      integrations?: unknown[];
+    };
+    /**
+     * Set to `false` to execute text generation synchronously via `generateText()`
+     * instead of streaming via `streamText()`. Defaults to `true`.
+     */
+    stream?: boolean;
+    /**
+     * Top-level toolChoice specifying how tools are selected for execution:
+     * 'auto' | 'required' | 'none' | { type: 'tool', toolName: string }
+     */
+    toolChoice?: "auto" | "required" | "none" | { type: "tool"; toolName: string };
+    /**
+     * Limits the tools available for the model to call without changing tool types.
+     */
+    activeTools?: string[];
+    /**
+     * Controls the stable ordering in which tools are sent to the provider.
+     */
+    toolOrder?: string[];
+    /**
+     * Optional AbortSignal to cancel generation.
+     */
+    abortSignal?: AbortSignal;
+    /**
+     * Controls inclusion of request body, request messages, response body, or raw chunks.
+     */
+    include?: {
+      requestBody?: boolean;
+      requestMessages?: boolean;
+      responseBody?: boolean;
+      rawChunks?: boolean;
     };
   };
   try {
@@ -682,6 +722,298 @@ export async function POST(req: Request) {
       ignoreIncompleteToolCalls: true,
       tools: modelTools,
     });
+
+    const streamId = generateId();
+    const streamAbortController = getOrCreateStreamAbortController(streamId);
+    const combinedAbortSignal = body.abortSignal
+      ? AbortSignal.any([streamAbortController.signal, body.abortSignal])
+      : streamAbortController.signal;
+
+    const devToolsInstance = getDevToolsInstance();
+    const telemetryOptions = {
+      functionId: body.telemetry?.functionId ?? (body.stream === false ? "chat-generate" : "chat-stream"),
+      ...(body.telemetry?.isEnabled !== undefined ? { isEnabled: body.telemetry.isEnabled } : {}),
+      ...(body.telemetry?.recordInputs !== undefined ? { recordInputs: body.telemetry.recordInputs } : {}),
+      ...(body.telemetry?.recordOutputs !== undefined ? { recordOutputs: body.telemetry.recordOutputs } : {}),
+      ...(body.telemetry?.includeRuntimeContext ? { includeRuntimeContext: body.telemetry.includeRuntimeContext } : {}),
+      ...(body.telemetry?.includeToolsContext ? { includeToolsContext: body.telemetry.includeToolsContext } : {}),
+      ...(devToolsInstance || body.telemetry?.integrations ? {
+        integrations: [
+          ...(devToolsInstance ? [devToolsInstance] : []),
+          ...((body.telemetry?.integrations ?? []) as Telemetry[]),
+        ],
+      } : {}),
+    };
+
+    if (body.stream === false) {
+      const genResult = await generateText({
+        model: resolved,
+        instructions: fullSystemPrompt,
+        maxOutputTokens: rawBudgetResult.effectiveMaxOutputTokens,
+        messages: modelMessages,
+        tools: modelTools,
+        reasoning: reasoningEffort,
+        providerOptions,
+        telemetry: telemetryOptions,
+        temperature: body.temperature,
+        topP: body.topP,
+        topK: body.topK,
+        presencePenalty: body.presencePenalty,
+        frequencyPenalty: body.frequencyPenalty,
+        seed: body.seed,
+        ...(body.stopSequences ? { stopSequences: body.stopSequences } : {}),
+        maxRetries: body.maxRetries ?? 2,
+        ...(typeof body.timeout === "object"
+          ? {
+              timeout: {
+                totalMs: body.timeout.totalMs,
+                stepMs: body.timeout.stepMs,
+                firstChunkMs: body.timeout.firstChunkMs,
+                chunkMs: body.timeout.chunkMs,
+                toolMs: body.timeout.toolMs,
+                tools: body.timeout.tools,
+              },
+            }
+          : {}),
+        ...(body.headers ? { headers: body.headers } : {}),
+        ...(body.outputSchema
+          ? {
+              output: Output.object({
+                schema: body.outputSchema as Parameters<typeof Output.object>[0]["schema"],
+              }),
+            }
+          : {}),
+        abortSignal: combinedAbortSignal,
+        experimental_download: async (requestedDownloads) => {
+          return Promise.all(
+            requestedDownloads.map(async ({ url, isUrlSupportedByModel }) => {
+              if (isUrlSupportedByModel) return null;
+              const res = await secureFetch(url.toString(), {
+                signal: req.signal,
+              });
+              const buffer = await res.arrayBuffer();
+              return {
+                data: new Uint8Array(buffer),
+                mediaType: res.headers.get("content-type") ?? undefined,
+              };
+            })
+          );
+        },
+        runtimeContext,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        toolsContext: { get_device_location: { deviceApiKey: undefined } } as any,
+        toolChoice: (body.toolChoice ?? "auto") as Parameters<typeof generateText>[0]["toolChoice"],
+        activeTools: (body.activeTools ?? Object.keys(modelTools)) as Parameters<typeof generateText>[0]["activeTools"],
+        toolOrder: (body.toolOrder ?? Object.keys(modelTools)) as Parameters<typeof generateText>[0]["toolOrder"],
+        prepareStep: createPrepareStep({
+          availableToolNames: Object.keys(tools),
+          compactionBudgetTokens: budgetTokens,
+          toolChoice: "auto",
+          toolOrder: Object.keys(tools),
+        }),
+        toolApproval: async ({ toolCall }) => {
+          return evaluateToolApproval(toolCall.toolName as string, toolCall.input);
+        },
+        experimental_toolApprovalSecret: await resolveApprovalSecret(),
+        repairToolCall: async ({ toolCall, inputSchema, error }) => {
+          if (!InvalidToolInputError.isInstance(error)) return null;
+          try {
+            const schema = await inputSchema({ toolName: toolCall.toolName });
+            const repaired = repairToolCallInput(toolCall, schema);
+            if (repaired) {
+              syslog(
+                "info",
+                "agent",
+                `Repaired tool input for ${toolCall.toolName} (schema coercion)`
+              );
+              return { ...toolCall, input: repaired.input };
+            }
+          } catch (err) {
+            syslog(
+              "debug",
+              "chat",
+              `Tool input repair failed, returning null: ${err instanceof Error ? err.message : String(err)}`,
+            );
+            return null;
+          }
+          return null;
+        },
+        stopWhen: createChatStopConditions(),
+        ...(body.include ? {
+          include: {
+            requestBody: body.include.requestBody,
+            requestMessages: body.include.requestMessages,
+            responseBody: body.include.responseBody,
+          },
+        } : {}),
+        onStart: ({ provider, modelId, messages }) => {
+          syslog(
+            "info",
+            "agent",
+            `Generation started (generateText): provider=${provider} model=${modelId} messages=${messages.length}`
+          );
+        },
+        onStepStart: ({ callId, stepNumber, activeTools }) => {
+          const toolNames = (activeTools ?? []).join(", ");
+          syslog(
+            "debug",
+            "agent",
+            `Step ${stepNumber} starting (generateText, call ${callId}); active tools: ${toolNames || "(none)"}`
+          );
+        },
+        onLanguageModelCallStart: ({ callId, provider, modelId }) => {
+          syslog(
+            "debug",
+            "agent",
+            `Model call started (generateText): provider=${provider} model=${modelId} (call ${callId})`
+          );
+        },
+        onLanguageModelCallEnd: ({
+          callId,
+          finishReason,
+          usage,
+          performance,
+        }) => {
+          const responseTimeMs = performance?.responseTimeMs ?? null;
+          const throughput = performance?.outputTokensPerSecond ?? null;
+          syslog(
+            "debug",
+            "agent",
+            `Model call ended: finishReason=${finishReason} responseTimeMs=${responseTimeMs ?? "n/a"} outputTokensPerSec=${throughput ?? "n/a"} totalTokens=${usage?.totalTokens ?? 0}`
+          );
+          recordAgentMetric({
+            callId,
+            durationMs: responseTimeMs,
+            inputTokens: usage?.inputTokens ?? null,
+            outputTokens: usage?.outputTokens ?? null,
+            totalTokens: usage?.totalTokens ?? null,
+            finishReason,
+          });
+        },
+        onToolExecutionStart: ({ toolCall }) => {
+          syslog(
+            "debug",
+            "agent",
+            `Tool execution started: ${toolCall.toolName} (${toolCall.toolCallId})`
+          );
+        },
+        onToolExecutionEnd: ({ callId, toolCall, toolExecutionMs, toolOutput }) => {
+          const success = toolOutput.type === "tool-result";
+          syslog(
+            "info",
+            "agent",
+            `Tool execution finished: ${toolCall.toolName} (${toolCall.toolCallId}) durationMs=${toolExecutionMs} success=${success}`
+          );
+          recordAgentMetric({
+            callId,
+            toolName: toolCall.toolName,
+            durationMs: toolExecutionMs,
+          });
+        },
+        onStepEnd: ({
+          callId,
+          stepNumber,
+          text,
+          usage,
+          finishReason,
+          performance,
+        }) => {
+          if (text) {
+            accumulatedText = accumulatedText ? `${accumulatedText}\n${text}` : text;
+          }
+          if (
+            !calibrationRecorded &&
+            usage?.inputTokens &&
+            usage.inputTokens > 0
+          ) {
+            calibrationRecorded = true;
+            recordTokenRatio(
+              resolvedModelId,
+              sentPromptEstimate,
+              usage.inputTokens
+            );
+          }
+          recordAgentMetric({
+            callId,
+            stepNumber,
+            durationMs: performance?.stepTimeMs ?? null,
+            inputTokens: usage?.inputTokens ?? null,
+            outputTokens: usage?.outputTokens ?? null,
+            totalTokens: usage?.totalTokens ?? null,
+            finishReason,
+          });
+        },
+      });
+
+      safeEndChatTracking();
+      void mcp?.close();
+
+      const responseUIMessages = modelMessagesToUIMessages(genResult.response.messages, {
+        generateId,
+      });
+      const finalMessages = [...messages, ...responseUIMessages];
+
+      if (chatId && finalMessages.length > 0) {
+        const currentDb = await getChatDb(chatId).catch(() => null);
+        const liveTitle = currentDb?.title;
+        const livePinned = currentDb?.pinned ?? priorPinned;
+        const titleSource = currentDb?.titleSource ?? "auto";
+        const effectivePriorTitle = liveTitle ?? priorChatTitle;
+        const hasEstablishedTitle =
+          Boolean(effectivePriorTitle) &&
+          effectivePriorTitle !== "Untitled chat" &&
+          effectivePriorTitle !== "New chat";
+        const deterministicTitle = hasEstablishedTitle
+          ? effectivePriorTitle!
+          : deriveTitle(finalMessages);
+
+        await saveChatDb({
+          id: chatId,
+          title: deterministicTitle,
+          titleSource,
+          updatedAt: Date.now(),
+          messages: finalMessages,
+          pinned: livePinned,
+        }).catch((err) => {
+          console.warn("[chat/route] Server-side settle save failed (generateText):", err);
+        });
+
+        if (lastUserMessage) {
+          void updateRollingSummary(
+            chatId,
+            lastUserMessage,
+            (genResult.text && genResult.text.trim().length > 0 ? genResult.text : accumulatedText).trim()
+          ).catch((err) => {
+            syslog("warn", "memory", `Rolling summary update failed: ${err}`);
+          });
+        }
+      }
+
+      return Response.json(
+        {
+          text: genResult.text,
+          reasoning: genResult.reasoning,
+          toolCalls: genResult.toolCalls,
+          toolResults: genResult.toolResults,
+          finishReason: genResult.finishReason,
+          usage: genResult.usage,
+          steps: genResult.steps,
+          response: genResult.response,
+          messages: responseUIMessages,
+          output: genResult.output,
+        },
+        {
+          headers: {
+            "x-reasoning-effort": resolvedEffort,
+            "x-context-budget": String(budgetTokens),
+            "x-context-dropped": String(droppedCount),
+            "x-context-window": String(rawBudgetResult.effectiveWindow),
+            ...(mcp?.apps ? { "x-mcp-apps": JSON.stringify(mcp.apps) } : {}),
+          },
+        }
+      );
+    }
+
     const result = streamText({
       model: resolved,
       instructions: fullSystemPrompt,
@@ -694,15 +1026,19 @@ export async function POST(req: Request) {
       // get reasoning via this top-level parameter.
       reasoning: reasoningEffort,
       providerOptions,
-      // Telemetry context filtering: only send selected runtime context and
-      // tool context properties to telemetry integrations, reducing exposure
-      // of sensitive data (API keys, user IDs, etc.).
-      ...(body.telemetry ? {
-        telemetry: {
-          includeRuntimeContext: body.telemetry.includeRuntimeContext,
-          includeToolsContext: body.telemetry.includeToolsContext,
+      // Top-level tool controls and caching alignment
+      toolChoice: (body.toolChoice ?? "auto") as Parameters<typeof streamText>[0]["toolChoice"],
+      activeTools: (body.activeTools ?? Object.keys(modelTools)) as Parameters<typeof streamText>[0]["activeTools"],
+      toolOrder: (body.toolOrder ?? Object.keys(modelTools)) as Parameters<typeof streamText>[0]["toolOrder"],
+      abortSignal: combinedAbortSignal,
+      ...(body.include ? {
+        include: {
+          requestBody: body.include.requestBody,
+          requestMessages: body.include.requestMessages,
+          rawChunks: body.include.rawChunks,
         },
       } : {}),
+      telemetry: telemetryOptions,
       // Model sampling settings passed through to the provider.
       temperature: body.temperature,
       topP: body.topP,
@@ -837,6 +1173,12 @@ export async function POST(req: Request) {
       // chat mutex keeps background jobs off the GPU meanwhile.
       stopWhen: createChatStopConditions(),
       experimental_transform: smoothStream({ chunking: "word", delayInMs: 2 }),
+      // Per-chunk stream processing (AI SDK v7 onChunk callback)
+      onChunk: ({ chunk }) => {
+        if (chunk.type === "raw") {
+          syslog("debug", "agent", "Raw stream chunk received");
+        }
+      },
       // ── Lifecycle observability (AI SDK v7) ───────────────────────
       // Full callback surface wired into streamText. The deprecated
       // `onStepFinish` is replaced by `onStepEnd`
@@ -1143,8 +1485,7 @@ export async function POST(req: Request) {
       // via GET /api/chat/[chatId]/stream re-attaches to it.
       consumeSseStream: ({ stream }) => {
         if (!chatId) return;
-        const streamId = generateId();
-        publishStream(streamId, chatId, stream);
+        publishStream(streamId, chatId, stream, streamAbortController);
         void setActiveStreamIdDb(chatId, streamId).then((ok) => {
           if (!ok) {
             // Chat deleted mid-run: nothing to point at, but the model

@@ -10,6 +10,7 @@ import {
   type ToolSet,
   type UIMessage,
 } from "ai";
+import type { TextStreamPart } from "ai";
 import { start, getRun } from "workflow/api";
 import { createModelCallToUIChunkTransform } from "@ai-sdk/workflow";
 import {
@@ -44,7 +45,9 @@ import {
   publishStream,
 } from "@/lib/ai/stream-registry";
 import { createProjectHarnessTools } from "@/lib/project-harness-tools";
-import { projectHarnessWorkflow } from "@/workflows/project-harness-workflow";
+import { runHarnessAgentTurn } from "@/lib/ai/harness-agent-runner";
+import { listSkills, getSkillBody } from "@/lib/skills/store";
+import { projectHarnessWorkflow } from "@/workflows/project-harness-workflow-harness";
 import { collectMcpTools } from "@/lib/ai/mcp/manager";
 import { synthesizeProjectSystemPrompt } from "@/lib/ai/project-prompt";
 import {
@@ -539,6 +542,7 @@ export async function POST(req: Request) {
           projectId,
           sessionId,
           directoryPath: canonicalRoot,
+          canonicalRoot,
           trusted: effectiveTrusted,
           modelInit: {
             providerId: resolvedProviderId ?? "",
@@ -572,6 +576,11 @@ export async function POST(req: Request) {
     });
   }
 
+  // HarnessAgent path (Stage 1 gate). Behind PROJECT_HARNESS_AGENT so the
+  // proven streamText fallback stays the default until the HarnessAgent path
+  // is validated end-to-end.
+  const useHarnessAgent = process.env.PROJECT_HARNESS_AGENT === "true";
+
   const activeStreamId = generateId();
 
   // Atomically claim the stream via a conditional UPDATE
@@ -599,6 +608,112 @@ export async function POST(req: Request) {
       { error: "Session stream is already in progress" },
       { status: 409 }
     );
+  }
+
+  // HarnessAgent path (Stage 1 gate). Uses `HarnessAgent` + Cline instead of
+  // the home-grown `streamText` loop. Enabled via PROJECT_HARNESS_AGENT=true.
+  if (useHarnessAgent) {
+    // Load enabled skills from the DB and disk for harness consumption.
+    let harnessSkills: any[] = [];
+    try {
+      const skillRows = await listSkills({ enabledOnly: true });
+      harnessSkills = skillRows.map((row) => {
+        const body = getSkillBody(row.name);
+        return {
+          name: row.name,
+          description: row.description,
+          content: body?.body ?? "",
+          files: [],
+        };
+      });
+    } catch (err) {
+      syslog("warn", "skills", `Failed to load skills for harness agent: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    const harnessResult = await runHarnessAgentTurn({
+      sessionId,
+      projectDirectory: project.directoryPath,
+      canonicalRoot,
+      trusted: effectiveTrusted,
+      modelId: resolvedModelId,
+      providerId: resolvedProviderId,
+      apiKey: undefined,
+      baseUrl: "",
+      isOllama: false,
+      isGguf: false,
+      budgetTokens,
+      systemPrompt,
+      skills: harnessSkills,
+      messages: await convertToModelMessages(budgetedMessages, {
+        ignoreIncompleteToolCalls: true,
+        tools: combinedTools,
+      }),
+      stream: true,
+    } as any);
+
+    return createUIMessageStreamResponse({
+      stream: toUIMessageStream({
+        stream: timeoutAbortToErrorPart(
+          harnessResult.stream as ReadableStream<TextStreamPart<ToolSet>>
+        ),
+        originalMessages: rawMessages,
+        generateMessageId: () => `pmsg_${Date.now()}_${generateId()}`,
+        messageMetadata: ({ part }) => {
+          if (part.type === "finish-step") {
+            return { usage: part.usage, reasoningEffort: resolvedEffort };
+          }
+          if (part.type === "finish") {
+            return {
+              stopReason:
+                harnessResult.stopReason === "step-cap"
+                  ? "step-cap"
+                  : harnessResult.stopReason === "context-wrap-up"
+                    ? "context-wrap-up"
+                    : harnessStopReason({
+                        steps: 0,
+                        finishReason: harnessResult.finishReason,
+                        contextWrapUp: false,
+                      }),
+            };
+          }
+          return undefined;
+        },
+        onError: (error) => {
+          void clearActiveSessionStream(sessionId, activeStreamId);
+          return formatTimeoutForClient(error) ?? formatErrorDetail(error);
+        },
+        onEnd: async (event) => {
+          const finalMessages = event.messages;
+          try {
+            const currentSession = await getProjectSession(sessionId);
+            if (currentSession) {
+              releaseProjectSessionStream(sessionId, activeStreamId);
+              await saveProjectSession({
+                ...currentSession,
+                activeStreamId: undefined,
+                messages: finalMessages,
+                updatedAt: Date.now(),
+              });
+            }
+          } catch (err) {
+            syslog(
+              "warn",
+              "agent",
+              `Failed to save project session on end: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          }
+        },
+      }),
+      headers: {
+        "x-reasoning-effort": resolvedEffort,
+        "x-context-budget": String(budgetTokens),
+        "x-context-dropped": String(droppedCount),
+        "x-context-window": String(rawBudgetResult.effectiveWindow),
+      },
+      consumeSseStream: ({ stream }) => {
+        publishStream(activeStreamId, sessionId, stream);
+      },
+    });
   }
 
   try {
