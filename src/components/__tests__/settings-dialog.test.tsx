@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import * as settingsLib from "@/lib/settings";
+import * as settingsLib from "@/lib/settings.client";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 
 afterEach(() => {

@@ -17,7 +17,7 @@ import {
   getProviderById,
   resolveApiKey,
 } from "@/lib/ai/provider-config/store";
-import { decodeModelRef } from "@/lib/settings";
+import { decodeModelRef } from "@/lib/settings.client";
 import { chatTools } from "@/lib/ai/tools";
 import { SubagentResultSchema, type SubagentResult } from "@/lib/ai/tools/subagent-result";
 import { createSandboxTools } from "@/lib/sandbox/host-sandbox";

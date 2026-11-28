@@ -221,6 +221,7 @@ function createWindow(): void {
     show: false,
     title: "Yggdrasil",
     titleBarStyle: IS_MAC ? "hiddenInset" : "default",
+    icon: nativeImage.createFromPath(path.join(__dirname, "assets/icon.png")),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -261,9 +262,8 @@ function createWindow(): void {
 }
 
 function createTray(): void {
-  // TODO: replace with a real icon at electron/assets/icon.png before release.
-  const icon = nativeImage.createFromDataURL(
-    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  const icon = nativeImage.createFromPath(
+    path.join(__dirname, "assets/icon.svg"),
   );
   tray = new Tray(icon);
   const contextMenu = Menu.buildFromTemplate([

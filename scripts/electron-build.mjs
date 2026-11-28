@@ -21,6 +21,7 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -55,6 +56,14 @@ const compileResult = spawnSync(process.execPath, [TSC, "-p", "electron/tsconfig
 
 if (compileResult.status !== 0) {
   process.exit(compileResult.status ?? 1);
+}
+
+// Copy electron assets (tray icon, app icon) into dist/electron/ so
+// createTray() can find them at runtime via __dirname.
+const assetsSrc = path.join(ROOT, "electron", "assets");
+const assetsDst = path.join(ROOT, "dist", "electron", "assets");
+if (fs.existsSync(assetsSrc)) {
+  fs.cpSync(assetsSrc, assetsDst, { recursive: true });
 }
 
 // 3. Sanity-check the standalone entry electron-builder will bundle.

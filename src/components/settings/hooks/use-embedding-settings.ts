@@ -5,7 +5,7 @@ import {
   getEmbeddingSettings,
   getProviders,
   saveEmbeddingSettings,
-} from "@/lib/settings";
+} from "@/lib/settings.client";
 import type { EmbeddingSource } from "@/components/settings/tabs";
 import type { SettingsSnapshot } from "@/components/settings/snapshot";
 

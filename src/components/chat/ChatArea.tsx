@@ -90,7 +90,7 @@ import {
 import { processIncomingMessageAttachments } from "@/lib/ai/attachments";
 import { inferKnownModelCapabilities } from "@/lib/ai/model-heuristics";
 import { classifyTaskReasoningEffort } from "@/lib/ai/reasoning";
-import { chatRequestBody, decodeModelRef, encodeModelRef } from "@/lib/settings";
+import { chatRequestBody, decodeModelRef, encodeModelRef } from "@/lib/settings.client";
 import { usePluginCommands } from "@/hooks/use-plugin-commands";
 import { useRegisteredModels } from "@/hooks/use-registered-models";
 import { useDeviceLocation } from "@/hooks/use-device-location";

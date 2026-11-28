@@ -1,4 +1,4 @@
-import type { WebSearchProviderKind } from "@/lib/settings";
+import type { WebSearchProviderKind } from "@/lib/settings.client";
 
 /**
  * Shared constants and pure helpers for the Settings page. One module

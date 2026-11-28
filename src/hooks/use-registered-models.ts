@@ -7,7 +7,7 @@ import {
   hydrateSettings,
   PROVIDERS_CHANGED_EVENT,
   type ProviderKind,
-} from "@/lib/settings";
+} from "@/lib/settings.client";
 import type { ModelEntry } from "@/lib/ai/provider-config/schema";
 
 export type RegisteredModelGroup = {

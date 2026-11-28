@@ -46,6 +46,8 @@ import {
 } from "@/lib/ai/stream-registry";
 import { createProjectHarnessTools } from "@/lib/project-harness-tools";
 import { runHarnessAgentTurn } from "@/lib/ai/harness-agent-runner";
+import { createProjectHarnessAgent } from "@/lib/ai/harness-agent";
+import { registerAgent, unregisterAgent } from "@/lib/ai/harness-agent-registry";
 import { listSkills, getSkillBody } from "@/lib/skills/store";
 import { projectHarnessWorkflow } from "@/workflows/project-harness-workflow-harness";
 import { collectMcpTools } from "@/lib/ai/mcp/manager";
@@ -60,10 +62,11 @@ import {
   ProviderConfigError,
 } from "@/lib/ai/provider-config/store";
 import type { ModelEntry } from "@/lib/ai/provider-config/schema";
-import { decodeModelRef, getHarnessSettings } from "@/lib/settings";
+import { decodeModelRef } from "@/lib/settings.client";
+import { getHarnessSettings } from "@/lib/settings";
 import { getSettingDb } from "@/lib/settings-service";
 import { formatErrorDetail } from "@/lib/ai/errors";
-import { processIncomingMessageAttachments } from "@/lib/ai/attachments";
+import { processIncomingMessageAttachments } from "@/lib/ai/attachments.server";
 import {
   compactAndPruneMessages,
   calculateContextTokenBudget,
@@ -189,6 +192,10 @@ export async function POST(req: Request) {
   let resolvedModelId: string;
   let resolvedModelEntry: ModelEntry | undefined;
   let resolvedProviderId: string | undefined;
+  let resolvedBaseUrl = "";
+  let resolvedApiKey: string | undefined;
+  let resolvedIsOllama = false;
+  let resolvedIsGguf = false;
   let resolved: Awaited<ReturnType<typeof chatModelForEntry>>;
 
   try {
@@ -221,22 +228,25 @@ export async function POST(req: Request) {
       resolvedModelId = modelId;
       resolvedModelEntry = foundModel;
       resolvedProviderId = provider.id;
-      const apiKey =
+      resolvedBaseUrl = provider.baseUrl ?? "";
+      resolvedApiKey =
         provider.kind === "ollama" || provider.kind === "gguf-model"
           ? undefined
           : await resolveApiKey(provider);
+      resolvedIsOllama = provider.kind === "ollama";
+      resolvedIsGguf = provider.kind === "gguf-model";
       if (
         provider.kind !== "ollama" &&
         provider.kind !== "gguf-model" &&
         provider.apiKeyEnv &&
-        !apiKey
+        !resolvedApiKey
       ) {
         return NextResponse.json(
           { error: `API key not set for ${provider.name} (${provider.apiKeyEnv})` },
           { status: 400 }
         );
       }
-      resolved = await chatModelForEntry(modelId, provider, apiKey);
+      resolved = await chatModelForEntry(modelId, provider, resolvedApiKey);
     } else {
       const def = await getDefaultModelEntry();
       if (!def) {
@@ -248,22 +258,25 @@ export async function POST(req: Request) {
       resolvedModelId = def.model.modelId;
       resolvedModelEntry = def.model;
       resolvedProviderId = def.provider.id;
-      const apiKey =
+      resolvedBaseUrl = def.provider.baseUrl ?? "";
+      resolvedApiKey =
         def.provider.kind === "ollama" || def.provider.kind === "gguf-model"
           ? undefined
           : await resolveApiKey(def.provider);
+      resolvedIsOllama = def.provider.kind === "ollama";
+      resolvedIsGguf = def.provider.kind === "gguf-model";
       if (
         def.provider.kind !== "ollama" &&
         def.provider.kind !== "gguf-model" &&
         def.provider.apiKeyEnv &&
-        !apiKey
+        !resolvedApiKey
       ) {
         return NextResponse.json(
           { error: `API key not set for ${def.provider.name} (${def.provider.apiKeyEnv})` },
           { status: 400 }
         );
       }
-      resolved = await chatModelForEntry(def.model.modelId, def.provider, apiKey);
+      resolved = await chatModelForEntry(def.model.modelId, def.provider, resolvedApiKey);
     }
   } catch (err) {
     if (err instanceof ProviderConfigError) {
@@ -537,6 +550,28 @@ export async function POST(req: Request) {
 
     let run;
     try {
+      // ── Create and register the HarnessAgent before starting the workflow ─
+      // The agent is created here (in the route handler, which can import
+      // Node.js modules and `@ai-sdk/*` packages) and registered for the
+      // workflow function to retrieve by session id. This keeps all
+      // Node.js built-in and `@ai-sdk/*` imports out of the workflow bundle
+      // so the Workflow DevKit's `createNodeModuleErrorPlugin` does not
+      // throw `workflow-node-module-error`.
+      const { agent: harnessAgent } = createProjectHarnessAgent({
+        projectDirectory: project.directoryPath,
+        canonicalRoot,
+        trusted: effectiveTrusted,
+        modelId: resolvedModelId,
+        providerId: resolvedProviderId ?? "",
+        apiKey: resolvedApiKey,
+        baseUrl: resolvedBaseUrl,
+        isOllama: resolvedIsOllama,
+        isGguf: resolvedIsGguf,
+        budgetTokens,
+        systemPrompt,
+      });
+      registerAgent(sessionId, harnessAgent);
+
       run = await start(projectHarnessWorkflow, [
         {
           projectId,
@@ -547,8 +582,8 @@ export async function POST(req: Request) {
           modelInit: {
             providerId: resolvedProviderId ?? "",
             modelId: resolvedModelId,
-            baseUrl: "",
-            apiKey: "",
+            baseUrl: resolvedBaseUrl,
+            apiKey: resolvedApiKey ?? "",
           },
           messages: budgetedMessages,
           budgetTokens,
@@ -559,6 +594,7 @@ export async function POST(req: Request) {
         },
       ]);
     } catch (error) {
+      unregisterAgent(sessionId);
       releaseProjectRun(sessionId, reservationId);
       throw error;
     }

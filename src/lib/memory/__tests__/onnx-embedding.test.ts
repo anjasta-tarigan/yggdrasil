@@ -136,7 +136,7 @@ import {
   CANONICAL_EMBEDDING_DIR,
 } from "../embeddings";
 import type { OrtSession } from "../onnx-session";
-import { saveEmbeddingSettings } from "@/lib/settings";
+import { saveEmbeddingSettings } from "@/lib/settings.client";
 import type { RegistryDocument } from "@/lib/ai/provider-config/schema";
 
 const MODEL_FILENAME = "bge-small-en-v1.5.onnx";

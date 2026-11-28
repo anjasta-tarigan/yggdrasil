@@ -36,7 +36,7 @@ import {
 } from "@/components/settings/shared";
 import {
   type WebSearchProviderKind,
-} from "@/lib/settings";
+} from "@/lib/settings.client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { cn } from "@/lib/utils";
 import {

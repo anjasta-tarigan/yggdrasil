@@ -11,7 +11,7 @@ import {
   type ModelEntry,
   type ProviderConfig,
   type ProviderWriteInput,
-} from "@/lib/settings";
+} from "@/lib/settings.client";
 import type { SettingsSnapshot } from "@/components/settings/snapshot";
 
 /**

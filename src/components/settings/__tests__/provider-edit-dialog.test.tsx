@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { ProviderConfig } from "@/lib/settings";
+import type { ProviderConfig } from "@/lib/settings.client";
 import { ProviderEditDialog } from "../provider-edit-dialog";
 
 afterEach(() => {

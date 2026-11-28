@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { createProviderId, type ProviderConfig, type ProviderWriteInput } from "@/lib/settings";
+import { createProviderId, type ProviderConfig, type ProviderWriteInput } from "@/lib/settings.client";
 import { NIM_BASE_URL } from "@/lib/ai/provider-config/schema";
 
 type KeyRow = { id: string; value: string; saved: boolean; configured: boolean };

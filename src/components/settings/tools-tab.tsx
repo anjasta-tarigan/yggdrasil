@@ -45,7 +45,7 @@ import {
   WEB_SEARCH_LABELS,
   WEB_SEARCH_PROVIDER_META,
 } from "@/components/settings/shared";
-import type { WebSearchProviderKind } from "@/lib/settings";
+import type { WebSearchProviderKind } from "@/lib/settings.client";
 import { useMemo, useState } from "react";
 
 /**

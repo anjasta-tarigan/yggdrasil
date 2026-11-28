@@ -24,7 +24,7 @@ import {
   ProviderConfigError,
 } from "@/lib/ai/provider-config/store";
 import type { ModelEntry } from "@/lib/ai/provider-config/schema";
-import { decodeModelRef } from "@/lib/settings";
+import { decodeModelRef } from "@/lib/settings.client";
 import { chatTools } from "@/lib/ai/tools";
 import { createGetDeviceLocationTool } from "@/lib/ai/tools/location";
 import { createConversationSearchTool } from "@/lib/ai/tools/conversations";
@@ -48,7 +48,7 @@ import {
   getTokenRatio,
   recordTokenRatio,
 } from "@/lib/ai/context-budget";
-import { processIncomingMessageAttachments } from "@/lib/ai/attachments";
+import { processIncomingMessageAttachments } from "@/lib/ai/attachments.server";
 import { secureFetch } from "@/lib/security/ssrf";
 import { createSandboxTools } from "@/lib/sandbox/host-sandbox";
 import {

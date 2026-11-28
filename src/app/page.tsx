@@ -17,7 +17,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useChats } from "@/hooks/use-chats";
 import { useRegisteredModels, getDefaultModelRef } from "@/hooks/use-registered-models";
 import { useSystemHealth } from "@/hooks/use-system-health";
-import { decodeModelRef } from "@/lib/settings";
+import { decodeModelRef } from "@/lib/settings.client";
 import type { StoredProject } from "@/lib/project-service";
 import { cn } from "@/lib/utils";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";

@@ -41,7 +41,7 @@ import {
   ModelSelectorTrigger,
 } from "@/components/ai-elements/model-selector";
 import { useRegisteredModels, getDefaultModelRef } from "@/hooks/use-registered-models";
-import { encodeModelRef } from "@/lib/settings";
+import { encodeModelRef } from "@/lib/settings.client";
 import {
   Dialog,
   DialogContent,

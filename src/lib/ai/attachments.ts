@@ -1,11 +1,13 @@
-import type { UIMessage } from "ai";
-
 /**
- * Node.js-only document extraction libraries are dynamically imported inside
- * their extraction functions. `attachments.ts` is imported by client
- * components (ChatArea), so these must not be statically imported — they
- * would break browser bundling (adm-zip uses Node fs, etc.).
+ * Client-safe attachment utilities.
+ *
+ * This module contains only browser-safe functions: media type detection,
+ * extension mapping, language inference, and data URL decoding. Office
+ * document extraction (pdf-parse, mammoth, xlsx, adm-zip) lives in
+ * `attachments.server.ts` and must never be imported from client components.
  */
+
+import type { UIMessage } from "ai";
 
 /**
  * Known text & code file extensions mapped to markdown syntax highlighting identifiers.
@@ -168,118 +170,71 @@ export function isOfficeOrPdfMediaType(
 }
 
 /**
- * Decodes a data URL into a raw Buffer. Used for binary office/PDF files
- * where the model needs the actual bytes rather than a lossy UTF-8 decode.
+ * Decodes a base64 string to UTF-8 text in both Node (Buffer) and browser
+ * (atob + TextDecoder) runtimes. The client pre-compacts the model-visible
+ * history before every send, so it must produce the exact same decoded
+ * payload the server would — a single implementation keeps both sides'
+ * token estimates identical and the server guard converged.
  */
-function decodeDataUrlToBuffer(dataUrl: string): Buffer | null {
+function decodeBase64ToUtf8(value: string): string | null {
+  try {
+    if (typeof Buffer !== "undefined" && typeof Buffer.from === "function") {
+      return Buffer.from(value, "base64").toString("utf-8");
+    }
+    // Browser fallback: atob yields latin-1 bytes; transpose to UTF-8.
+    const binary = atob(value);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    return new TextDecoder("utf-8").decode(bytes);
+  } catch (err) {
+    console.debug(`[attachments] Error: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+}
+
+/**
+ * Decodes UTF-8 text content from a data URL (`data:[<mediatype>][;base64],<data>`).
+ * Returns null if the URL is invalid or cannot be decoded.
+ */
+export function decodeDataUrlContent(dataUrl: string): string | null {
   if (!dataUrl || typeof dataUrl !== "string" || !dataUrl.startsWith("data:")) {
     return null;
   }
+
   const commaIndex = dataUrl.indexOf(",");
   if (commaIndex === -1 || commaIndex === dataUrl.length - 1) {
     return null;
   }
-  const rawData = dataUrl.slice(commaIndex + 1);
+
   const header = dataUrl.slice(5, commaIndex);
+  const rawData = dataUrl.slice(commaIndex + 1);
+
   const isBase64 = header.toLowerCase().includes(";base64");
+
   try {
     if (isBase64) {
-      return Buffer.from(rawData, "base64");
+      return decodeBase64ToUtf8(rawData);
+    } else {
+      return decodeURIComponent(rawData);
     }
-    return Buffer.from(decodeURIComponent(rawData), "utf-8");
-  } catch {
+  } catch (err) {
+    console.debug(`[attachments] Error: ${err instanceof Error ? err.message : String(err)}`);
     return null;
   }
 }
 
-async function extractPdfText(buffer: Buffer): Promise<string> {
-  const { PDFParse } = await import("pdf-parse");
-  const parser = new PDFParse({ data: buffer });
-  const textResult = await parser.getText();
-  return textResult.text ?? "";
-}
-
-async function extractDocxText(buffer: Buffer): Promise<string> {
-  const { extractRawText } = await import("mammoth");
-  const { value } = await extractRawText({ buffer });
-  return value ?? "";
-}
-
-async function extractXlsxText(buffer: Buffer): Promise<string> {
-  const XLSX = await import("xlsx");
-  const workbook = XLSX.read(buffer, { type: "buffer" });
-  const parts: string[] = [];
-  for (const sheetName of workbook.SheetNames) {
-    const sheet = workbook.Sheets[sheetName];
-    parts.push(`## Sheet: ${sheetName}`);
-    parts.push(XLSX.utils.sheet_to_csv(sheet) ?? "");
-  }
-  return parts.join("\n\n");
-}
-
-async function extractPptxText(buffer: Buffer): Promise<string> {
-  const AdmZip = (await import("adm-zip")).default;
-  const zip = new AdmZip(buffer);
-  const slideEntries = zip
-    .getEntries()
-    .filter(
-      (e) =>
-        e.entryName.startsWith("ppt/slides/slide") &&
-        e.entryName.endsWith(".xml")
-    )
-    .sort((a, b) => a.entryName.localeCompare(b.entryName));
-  const parts: string[] = [];
-  for (const entry of slideEntries) {
-    const content = entry.getData().toString("utf-8");
-    const texts: string[] = [];
-    for (const m of content.matchAll(/<a:t[^>]*>([^<]*)<\/a:t>/g)) {
-      if (m[1]) texts.push(m[1]);
-    }
-    if (texts.length > 0) parts.push(texts.join(" "));
-  }
-  return parts.join("\n\n");
-}
-
 /**
- * Extracts text from an office/PDF document buffer based on media type
- * or filename extension. Returns empty string when the format cannot be
- * determined or extraction yields no text.
+ * Formats decoded file content into a structured markdown block for model ingestion.
  */
-async function extractOfficeDocumentText(
-  buffer: Buffer,
-  mediaType?: string,
-  filename?: string
-): Promise<string> {
-  const cleanMediaType = mediaType?.toLowerCase().trim() || "";
-  const ext = filename
-    ? filename.toLowerCase().trim().split(".").pop()
-    : undefined;
+export function formatDecodedFileBlock(
+  filename: string | undefined,
+  mediaType: string | undefined,
+  content: string
+): string {
+  const displayLabel = filename || "attachment";
+  const typeLabel = mediaType ? ` (${mediaType})` : "";
+  const lang = inferLanguage(filename, mediaType);
 
-  if (cleanMediaType === "application/pdf" || ext === "pdf") {
-    return extractPdfText(buffer);
-  }
-  if (
-    cleanMediaType.includes("wordprocessingml") ||
-    ext === "doc" ||
-    ext === "docx"
-  ) {
-    return extractDocxText(buffer);
-  }
-  if (
-    cleanMediaType.includes("spreadsheetml") ||
-    ext === "xls" ||
-    ext === "xlsx"
-  ) {
-    return extractXlsxText(buffer);
-  }
-  if (
-    cleanMediaType.includes("presentationml") ||
-    ext === "ppt" ||
-    ext === "pptx"
-  ) {
-    return extractPptxText(buffer);
-  }
-  return "";
+  return `[Attached File: ${displayLabel}${typeLabel}]\n\`\`\`${lang}\n${content}\n\`\`\``;
 }
 
 /**
@@ -389,81 +344,14 @@ function inferLanguage(filename?: string, mediaType?: string): string {
 }
 
 /**
- * Decodes a base64 string to UTF-8 text in both Node (Buffer) and browser
- * (atob + TextDecoder) runtimes. The client pre-compacts the model-visible
- * history before every send, so it must produce the exact same decoded
- * payload the server would — a single implementation keeps both sides'
- * token estimates identical and the server guard converged.
- */
-function decodeBase64ToUtf8(value: string): string | null {
-  try {
-    if (typeof Buffer !== "undefined" && typeof Buffer.from === "function") {
-      return Buffer.from(value, "base64").toString("utf-8");
-    }
-    // Browser fallback: atob yields latin-1 bytes; transpose to UTF-8.
-    const binary = atob(value);
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-    return new TextDecoder("utf-8").decode(bytes);
-  } catch (err) {
-    console.debug(`[attachments] Error: ${err instanceof Error ? err.message : String(err)}`);
-    return null;
-  }
-}
-
-/**
- * Decodes UTF-8 text content from a data URL (`data:[<mediatype>][;base64],<data>`).
- * Returns null if the URL is invalid or cannot be decoded.
- */
-export function decodeDataUrlContent(dataUrl: string): string | null {
-  if (!dataUrl || typeof dataUrl !== "string" || !dataUrl.startsWith("data:")) {
-    return null;
-  }
-
-  const commaIndex = dataUrl.indexOf(",");
-  if (commaIndex === -1 || commaIndex === dataUrl.length - 1) {
-    return null;
-  }
-
-  const header = dataUrl.slice(5, commaIndex);
-  const rawData = dataUrl.slice(commaIndex + 1);
-
-  const isBase64 = header.toLowerCase().includes(";base64");
-
-  try {
-    if (isBase64) {
-      return decodeBase64ToUtf8(rawData);
-    } else {
-      return decodeURIComponent(rawData);
-    }
-  } catch (err) {
-    console.debug(`[attachments] Error: ${err instanceof Error ? err.message : String(err)}`);
-    return null;
-  }
-}
-
-/**
- * Formats decoded file content into a structured markdown block for model ingestion.
- */
-export function formatDecodedFileBlock(
-  filename: string | undefined,
-  mediaType: string | undefined,
-  content: string
-): string {
-  const displayLabel = filename || "attachment";
-  const typeLabel = mediaType ? ` (${mediaType})` : "";
-  const lang = inferLanguage(filename, mediaType);
-
-  return `[Attached File: ${displayLabel}${typeLabel}]\n\`\`\`${lang}\n${content}\n\`\`\``;
-}
-
-/**
- * Scans incoming messages (specifically user messages) for `type: "file"` parts.
+ * Client-safe version of processIncomingMessageAttachments.
  *
- * Text/code files are decoded from their data URL and merged into the message
- * text as a structured markdown block (`[Attached File: ...]`). Office documents
- * (DOCX, XLSX, PPTX) and PDFs are extracted server-side into text using the
- * same block format. Image files and non-extractable binary files are preserved
- * as native file parts so multimodal vision models can process them.
+ * Handles text/code file attachments only (decodes data URL content into
+ * markdown blocks). Office documents (PDF, DOCX, XLSX, PPTX) are NOT
+ * extracted here — that requires Node.js modules and is handled server-side
+ * by `attachments.server.ts`.
+ *
+ * This is safe to import from client components (ChatArea, etc.).
  */
 export async function processIncomingMessageAttachments(
   messages: UIMessage[]
@@ -492,39 +380,7 @@ export async function processIncomingMessageAttachments(
           url: string;
         };
 
-        // Office documents & PDFs: extract text server-side so the model
-        // can read the content. Extraction happens before the text/code
-        // path because office docs are binary, not UTF-8 text.
-        if (isOfficeOrPdfMediaType(filePart.mediaType, filePart.filename)) {
-          const buffer = decodeDataUrlToBuffer(filePart.url);
-          if (buffer !== null && buffer.byteLength <= MAX_DOCUMENT_EXTRACTION_BYTES) {
-            try {
-              const extracted = await extractOfficeDocumentText(
-                buffer,
-                filePart.mediaType,
-                filePart.filename
-              );
-              if (extracted && extracted.trim().length > 0) {
-                decodedFileBlocks.push(
-                  formatDecodedFileBlock(
-                    filePart.filename,
-                    filePart.mediaType,
-                    extracted
-                  )
-                );
-                // Extracted content merged into text; do not retain raw file part
-                continue;
-              }
-            } catch (err) {
-              console.debug(
-                `[attachments] Error: ${err instanceof Error ? err.message : String(err)}`
-              );
-            }
-          }
-          // Extraction failed, file too large, or empty result: fall
-          // through and preserve the raw file part for the model.
-        }
-
+        // Text/code files: decode data URL content into markdown text.
         if (isTextOrCodeMediaType(filePart.mediaType, filePart.filename)) {
           const decoded = decodeDataUrlContent(filePart.url);
           if (decoded !== null) {
@@ -539,10 +395,14 @@ export async function processIncomingMessageAttachments(
             continue;
           }
         }
-      }
 
-      // Preserve non-text file parts (e.g. images) and other UIPart types
-      newParts.push(part);
+        // Office documents & PDFs: cannot be extracted client-side.
+        // Preserve the raw file part so the server can extract it later.
+        newParts.push(part);
+      } else {
+        // Preserve non-text file parts (e.g. images) and other UIPart types
+        newParts.push(part);
+      }
     }
 
     if (decodedFileBlocks.length > 0) {

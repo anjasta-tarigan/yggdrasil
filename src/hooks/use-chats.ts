@@ -11,7 +11,7 @@ import {
   updateChatMeta,
   type StoredChat,
 } from "@/lib/chat-storage";
-import { hydrateSettings } from "@/lib/settings";
+import { hydrateSettings } from "@/lib/settings.client";
 import type { UIMessage } from "ai";
 import { useCallback, useEffect, useRef, useState } from "react";
 
