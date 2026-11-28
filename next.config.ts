@@ -45,14 +45,7 @@ const nextConfig: NextConfig = {
     cpus: 1,
     turbopackMemoryEviction: "full",
     turbo: {
-      rules: {
-        'node:sqlite': { type: 'external' },
-        'node:path': { type: 'external' },
-        'node:fs': { type: 'external' },
-        'node:crypto': { type: 'external' },
-        'node:child_process': { type: 'external' },
-        'node:fs/promises': { type: 'external' },
-      },
+      enabled: !isElectronBuild,
     },
     optimizePackageImports: [
       "@phosphor-icons/react",
