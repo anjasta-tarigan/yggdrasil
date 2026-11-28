@@ -10,7 +10,7 @@ import {
   getWebSearchProviders,
   saveWebSearchProviders,
   type WebSearchProviderKind,
-} from "@/lib/settings";
+} from "@/lib/settings.client";
 import { WEB_SEARCH_PROVIDER_META } from "@/components/settings/shared";
 import {
   saveSettingsPatch,

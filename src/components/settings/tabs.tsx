@@ -71,14 +71,14 @@ import {
   formatCount,
   formatIsoLocal,
 } from "@/components/settings/shared";
-import type { ProviderConfig } from "@/lib/settings";
+import type { ProviderConfig } from "@/lib/settings.client";
 import {
   getHarnessSettings,
   getProviders,
   saveHarnessSettings,
   type HarnessSettings,
-} from "@/lib/settings";
-import { getHarnessAutoTrust, saveHarnessAutoTrust, HARNESS_AUTO_TRUST_EVENT } from "@/lib/settings";
+} from "@/lib/settings.client";
+import { getHarnessAutoTrust, saveHarnessAutoTrust, HARNESS_AUTO_TRUST_EVENT } from "@/lib/settings.client";
 import type { ModelEntry } from "@/lib/ai/provider-config/schema";
 import type { RunnerStatus, PlannedServer } from "@/lib/llama/types";
 import { MODEL_DEFAULT_CTX } from "@/lib/llama/types";
@@ -1924,11 +1924,13 @@ export function ProjectsTab() {
   const [providers] = useState<ProviderConfig[]>(() =>
     getProviders()
   );
-  const [harnessCfg, setHarnessCfg] = useState<HarnessSettings>(() =>
-    getHarnessSettings()
-  );
+  const [harnessCfg, setHarnessCfg] = useState<HarnessSettings>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    getHarnessSettings().then(setHarnessCfg);
+  }, []);
 
   const selectedProvider = providers.find((p) => p.id === harnessCfg.providerId);
   const selectedModel =

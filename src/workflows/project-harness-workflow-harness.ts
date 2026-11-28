@@ -16,6 +16,12 @@
  * steps — it carries `sessionId`, `prompt`, `messages`, `status`,
  * `resumeFrom`, and `continueFrom`. The Workflow DevKit persists this state
  * between steps, providing crash recovery and resume.
+ *
+ * The `HarnessAgent` is created by the route handler (which can freely import
+ * Node.js modules) and registered via `harness-agent-registry`. The workflow
+ * function retrieves it by session id — this keeps all Node.js built-in and
+ * `@ai-sdk/*` imports out of the workflow bundle so the Workflow DevKit's
+ * `createNodeModuleErrorPlugin` does not throw `workflow-node-module-error`.
  */
 
 import {
@@ -25,14 +31,12 @@ import {
   runHarnessAgentTimeSlice,
   type HarnessWorkflowState,
 } from "@ai-sdk/workflow-harness";
-import { HarnessAgent } from "@ai-sdk/harness/agent";
-import { isStepCount, type UIMessage } from "ai";
-import { createProjectHarnessAgent } from "@/lib/ai/harness-agent";
-import { loadRegistry, resolveApiKey } from "@/lib/ai/provider-config/store";
+import type { UIMessage } from "ai";
+import { getAgent, unregisterAgent } from "@/lib/ai/harness-agent-registry";
 
 /**
- * Serializable model init data — resolved from the registry in a step and
- * carried into `HarnessAgent` construction on each subsequent step.
+ * Serializable model init data — resolved from the registry in the route
+ * handler and carried into `HarnessAgent` construction on each subsequent step.
  */
 export interface DurableModelInit {
   providerId: string;
@@ -70,86 +74,12 @@ export interface ProjectHarnessResult {
 }
 
 /**
- * Resolve model connection data from the registry inside a step.
- * The registry reads node:fs, which is only allowed in step bundles.
- */
-async function resolveModelStep(init: DurableModelInit): Promise<DurableModelInit> {
-  "use step";
-  const doc = await loadRegistry();
-  const provider = doc.providers.find((p) => p.id === init.providerId);
-  if (!provider) {
-    throw new Error(`Durable model: provider "${init.providerId}" is not in the registry.`);
-  }
-  const entry = provider.models.find((m) => m.modelId === init.modelId);
-  if (!entry) {
-    throw new Error(`Durable model: model "${init.modelId}" is not in provider "${provider.name}".`);
-  }
-  const isOllama = provider.kind === "ollama";
-  const isGguf = provider.kind === "gguf-model";
-  const isKeyless = isOllama || isGguf;
-  const apiKey = isKeyless ? "llamacpp" : (await resolveApiKey(provider)) ?? "";
-  if (!isKeyless && provider.apiKeyEnv && !apiKey) {
-    throw new Error(`Durable model: API key not set for ${provider.name} (${provider.apiKeyEnv}).`);
-  }
-  return {
-    providerId: init.providerId,
-    modelId: init.modelId,
-    baseUrl: provider.baseUrl ?? "",
-    apiKey,
-    isOllama,
-    isGguf,
-  };
-}
-
-/**
- * Build a `HarnessAgent` backed by Cline + just-bash sandbox, reconstructed
- * each step from serializable init data.
- */
-function buildHarnessAgent(options: {
-  projectDirectory: string;
-  canonicalRoot: string;
-  trusted: boolean;
-  modelInit: DurableModelInit;
-  budgetTokens: number;
-  systemPrompt: string;
-  /** When true (time slices), omit `stopWhen` so the agent runs until the
-   *  time slice budget expires. When false (semantic steps), set
-   *  `stopWhen: isStepCount(1)` for one step per call. */
-  useTimeSlice?: boolean;
-}): HarnessAgent {
-  const { projectDirectory, canonicalRoot, trusted, modelInit, budgetTokens, systemPrompt, useTimeSlice } = options;
-
-  const agent = createProjectHarnessAgent({
-    projectDirectory,
-    canonicalRoot,
-    trusted,
-    modelId: modelInit.modelId,
-    providerId: modelInit.providerId,
-    apiKey: modelInit.apiKey,
-    baseUrl: modelInit.baseUrl,
-    isOllama: modelInit.isOllama,
-    isGguf: modelInit.isGguf,
-    budgetTokens,
-    systemPrompt,
-  }).agent;
-
-  // Semantic steps: one agent step per call. Time slices: let the agent run
-  // until the time slice budget expires (no stopWhen).
-  if (!useTimeSlice) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic agent options
-    (agent as any).stopWhen = isStepCount(1);
-  }
-
-  return agent;
-}
-
-/**
  * One durable Projects turn using `@ai-sdk/workflow-harness`.
  *
  * The workflow function builds `HarnessWorkflowState` and calls
- * `runHarnessAgentStep()` in a loop until the turn finishes. Each step
- * reconstructs the `HarnessAgent` (not serialized) from `DurableModelInit`
- * (serializable plain data) and creates a fresh just-bash sandbox session.
+ * `runHarnessAgentStep()` in a loop until the turn finishes. The `HarnessAgent`
+ * is pre-created by the route handler and retrieved from the agent registry —
+ * no Node.js modules or `@ai-sdk/*` packages are imported in this module.
  *
  * `HarnessWorkflowState` carries all durable state between steps: sessionId,
  * prompt, messages, status, resumeFrom, continueFrom.
@@ -159,8 +89,9 @@ export async function projectHarnessWorkflow(
 ): Promise<ProjectHarnessResult> {
   "use workflow";
 
-  // Resolve model connection data inside a step (registry reads node:fs).
-  const modelInit = await resolveModelStep(input.modelInit);
+  // modelInit is pre-resolved by the route handler (registry lookup, API key
+  // resolution). No node:fs or node:path access happens in this module.
+  const modelInit = input.modelInit;
 
   // Build initial workflow state from the user's prompt.
   const userPrompt = input.messages
@@ -178,37 +109,42 @@ export async function projectHarnessWorkflow(
     prompt: userPrompt,
   });
 
+  // Retrieve the pre-created HarnessAgent from the registry. The route handler
+  // created it (with all Node.js-dependent imports) before starting this
+  // workflow run.
+  const agent = getAgent(input.sessionId);
+  if (!agent) {
+    throw new Error(
+      `Durable harness: no agent registered for session "${input.sessionId}". ` +
+        "The route handler must register the agent before starting the workflow."
+    );
+  }
+
+  // Semantic steps: one agent step per call. Time slices: let the agent run
+  // until the time slice budget expires (no stopWhen).
+  if (!input.useTimeSlice) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic agent options
+    (agent as any).stopWhen = { type: "step-count", count: 1 };
+  }
+
   // Loop until the turn finishes.
   while (state.status !== "finished" && state.status !== "failed") {
     if (input.useTimeSlice) {
       state = await runHarnessAgentTimeSlice({
-        agent: buildHarnessAgent({
-          projectDirectory: input.directoryPath,
-          canonicalRoot: input.canonicalRoot,
-          trusted: input.trusted,
-          modelInit,
-          budgetTokens: input.budgetTokens,
-          systemPrompt: input.systemPrompt,
-          useTimeSlice: true,
-        }),
+        agent,
         state,
         timeSliceSeconds: 750,
       });
     } else {
       state = await runHarnessAgentStep({
-        agent: buildHarnessAgent({
-          projectDirectory: input.directoryPath,
-          canonicalRoot: input.canonicalRoot,
-          trusted: input.trusted,
-          modelInit,
-          budgetTokens: input.budgetTokens,
-          systemPrompt: input.systemPrompt,
-          useTimeSlice: false,
-        }),
+        agent,
         state,
       });
     }
   }
+
+  // Clean up the agent registry entry.
+  unregisterAgent(input.sessionId);
 
   // Finalize and return the result.
   const finalResult = finalizeHarnessWorkflow(state);

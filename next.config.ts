@@ -44,9 +44,6 @@ const nextConfig: NextConfig = {
   experimental: {
     cpus: 1,
     turbopackMemoryEviction: "full",
-    turbo: {
-      enabled: !isElectronBuild,
-    },
     optimizePackageImports: [
       "@phosphor-icons/react",
       "@xyflow/react",

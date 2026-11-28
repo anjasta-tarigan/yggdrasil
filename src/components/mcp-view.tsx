@@ -37,7 +37,7 @@ import {
   saveMcpServers,
   type McpServerConfig,
   type McpTransportKind,
-} from "@/lib/settings";
+} from "@/lib/settings.client";
 import { slugifyServerName, MASKED_SECRET_VALUE } from "@/lib/ai/mcp/config";
 import {
   ArrowClockwise,

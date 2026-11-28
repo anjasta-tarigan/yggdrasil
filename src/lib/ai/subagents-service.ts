@@ -6,7 +6,7 @@ import {
   ProviderConfigError,
 } from "@/lib/ai/provider-config/store";
 import type { ProviderEntry } from "@/lib/ai/provider-config/schema";
-import { decodeModelRef } from "@/lib/settings";
+import { decodeModelRef } from "@/lib/settings.client";
 import { SANDBOX_TOOL_NAMES } from "./tool-names";
 
 /**

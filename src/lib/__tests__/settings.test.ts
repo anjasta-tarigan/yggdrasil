@@ -11,7 +11,7 @@ import {
   SERVER_PROVIDER_ID,
   PROVIDERS_CHANGED_EVENT,
   type ProviderConfig,
-} from "@/lib/settings";
+} from "@/lib/settings.client";
 
 describe("settings client", () => {
   beforeEach(() => {

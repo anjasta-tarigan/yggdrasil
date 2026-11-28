@@ -6,7 +6,7 @@ import {
   getMcpServers,
   saveMcpServers,
   type McpServerConfig,
-} from "@/lib/settings";
+} from "@/lib/settings.client";
 
 // Mock @/lib/settings so no server writes happen during tests.
 vi.mock("@/lib/settings", () => ({

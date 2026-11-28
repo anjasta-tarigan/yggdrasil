@@ -1,4 +1,4 @@
-import type { ProviderConfig, WebSearchProviderKind } from "@/lib/settings";
+import type { ProviderConfig, WebSearchProviderKind } from "@/lib/settings.client";
 
 /**
  * Response shape of `GET /api/settings`, as consumed by the settings view.

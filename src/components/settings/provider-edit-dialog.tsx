@@ -16,7 +16,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import type { ProviderConfig } from "@/lib/settings";
+import type { ProviderConfig } from "@/lib/settings.client";
 
 export function ProviderEditDialog({
   open,

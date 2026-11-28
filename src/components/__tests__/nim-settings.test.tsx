@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
-import { getProviders, hydrateSettings, type ProviderConfig } from "@/lib/settings";
+import { getProviders, hydrateSettings, type ProviderConfig } from "@/lib/settings.client";
 
 const baseUrl = "https://integrate.api.nvidia.com/v1";
 let providers: ProviderConfig[];

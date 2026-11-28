@@ -3,7 +3,7 @@ import { render, screen, waitFor, within, cleanup } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { getProviderCardTrigger } from "@/test-utils/provider-card";
-import * as settingsLib from "@/lib/settings";
+import * as settingsLib from "@/lib/settings.client";
 
 /** Loose test fixture type — satisfies the structural shape the tests read
     without requiring all ProviderEntryView fields. */

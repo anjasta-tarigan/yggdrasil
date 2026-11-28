@@ -45,8 +45,8 @@ const snapshot = {
   },
 };
 
-vi.mock("@/lib/settings", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/settings")>();
+vi.mock("@/lib/settings.client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/settings.client")>();
   return {
     ...actual,
     hydrateSettings: vi.fn().mockResolvedValue(undefined),
