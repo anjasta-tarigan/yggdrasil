@@ -473,7 +473,7 @@ export async function getEmbeddingConfig(): Promise<EmbeddingConfig> {
     stored.provider === "openai-compatible" ||
     stored.provider === "onnx"
       ? stored.provider
-      : "server";
+      : env.EMBEDDING_PROVIDER ?? "onnx";
 
   const chunkSize = clampInt(
     stored.chunkSize,
@@ -616,10 +616,29 @@ export async function getEmbeddingConfigFromRegistry(): Promise<EmbeddingConfig>
   }
 
   // No embedding block (or a dangling providerId): fall back to the
-  // registry's "server" entry; without one, return a bare "server" config
-  // with no baseUrl so callers degrade to the "no endpoint" path.
+  // registry's configured provider; without one, return a bare provider config
+  // so callers degrade to the "no endpoint" path.
+  const defaultProvider: EmbeddingProviderKind = env.EMBEDDING_PROVIDER ?? "onnx";
+
+  if (defaultProvider === "onnx") {
+    // Try auto-discovering an ONNX model file in the embedding directory.
+    const resolved = await resolveEmbeddingOnnxPath();
+    if (resolved) {
+      return {
+        provider: "onnx",
+        identity: `onnx:${resolved}:default:auto`,
+        modelPath: resolved,
+        model: "default",
+        dimensions: undefined,
+        chunkSize,
+        chunkOverlap,
+      };
+    }
+    // No ONNX model file found — fall through to server fallback below.
+  }
+
   const server = doc.providers.find((p) => p.id === "server");
-  if (server) {
+  if (server && defaultProvider === "server") {
     return {
       provider: "server",
       identity: `${server.id}:${endpointIdentity(server.kind, server.baseUrl)}`,
@@ -632,8 +651,8 @@ export async function getEmbeddingConfigFromRegistry(): Promise<EmbeddingConfig>
     };
   }
   return {
-    provider: "server",
-    identity: "server:unconfigured",
+    provider: defaultProvider,
+    identity: `${defaultProvider}:unconfigured`,
     model: embedding?.model,
     dimensions: embedding?.dimensions,
     chunkSize,

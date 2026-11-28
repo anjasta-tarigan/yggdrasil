@@ -241,6 +241,8 @@ const envSchema = z.object({
     .int()
     .positive()
     .default(120_000),
+  /** Default embedding provider: "onnx" (local), "server", "openai-compatible", or "ollama". */
+  EMBEDDING_PROVIDER: z.enum(["onnx", "server", "openai-compatible", "ollama"]).default("onnx"),
 
   // Sandbox environment passthrough
   PATH: z.string().optional(),
