@@ -48,7 +48,10 @@ if (buildResult.status !== 0) {
 }
 
 // 2. Compile the Electron main/preload processes.
+// shell: true so .bin scripts run on Windows (.cmd files) as well as
+// Linux/macOS (shebang scripts).
 const compileResult = spawnSync(TSC, ["-p", "electron/tsconfig.build.json"], {
+  shell: true,
   stdio: "inherit",
   env: process.env,
   cwd: ROOT,
@@ -74,6 +77,7 @@ if (!fs.existsSync(standaloneEntry)) {
 }
 
 const packResult = spawnSync(ELECTRON_BUILDER, buildArgs, {
+  shell: true,
   stdio: "inherit",
   env: process.env,
   cwd: ROOT,
