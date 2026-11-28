@@ -22,7 +22,14 @@ jobs:
           node-version: 24
 
       - name: Install dependencies
-        run: corepack enable pnpm && pnpm install --frozen-lockfile --config.optional=false
+        run: corepack enable pnpm && pnpm install --frozen-lockfile
+
+      # Remove node-liblzma (never imported by the app) so @electron/rebuild
+      # skips its native rebuild — it needs CMake/Visual Studio on Windows
+      # and fails with GCC -Werror=comment on Linux.
+      - run: |
+          Remove-Item -Recurse -Force node_modules/node-liblzma -ErrorAction SilentlyContinue
+        shell: pwsh
 
       # Decode the Windows Authenticode certificate (.p12) from a base64 secret
       # into a temp file, then point CSC_LINK at it so electron-builder signs
@@ -64,7 +71,12 @@ jobs:
           node-version: 24
 
       - name: Install dependencies
-        run: corepack enable pnpm && pnpm install --frozen-lockfile --config.optional=false
+        run: corepack enable pnpm && pnpm install --frozen-lockfile
+
+      # Remove node-liblzma (never imported by the app) so @electron/rebuild
+      # skips its native rebuild — it needs CMake/Visual Studio on Windows
+      # and fails with GCC -Werror=comment on Linux.
+      - run: rm -rf node_modules/node-liblzma
 
       # electron-builder on Linux needs these for packaging.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfuse2 fuse3 fakeroot
