@@ -26,6 +26,10 @@ const nextConfig: NextConfig = {
     "mammoth",
     "xlsx",
     "adm-zip",
+    // Native modules that can't be bundled by Turbopack (.node files).
+    "@mongodb-js/zstd",
+    // MCP SDK with package exports that don't match Turbopack conditions.
+    "@modelcontextprotocol/sdk",
     // Dev-only packages — exclude from the production bundle.
     "vitest",
     "@testing-library/*",
