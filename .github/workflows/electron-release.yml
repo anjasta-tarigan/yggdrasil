@@ -22,7 +22,7 @@ jobs:
           node-version: 24
 
       - name: Install dependencies
-        run: corepack enable pnpm && pnpm install --frozen-lockfile --ignore-optional
+        run: corepack enable pnpm && pnpm install --frozen-lockfile --config.optional=false
 
       # Decode the Windows Authenticode certificate (.p12) from a base64 secret
       # into a temp file, then point CSC_LINK at it so electron-builder signs
@@ -64,7 +64,7 @@ jobs:
           node-version: 24
 
       - name: Install dependencies
-        run: corepack enable pnpm && pnpm install --frozen-lockfile --ignore-optional
+        run: corepack enable pnpm && pnpm install --frozen-lockfile --config.optional=false
 
       # electron-builder on Linux needs these for packaging.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfuse2 fuse3 fakeroot
