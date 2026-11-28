@@ -27,7 +27,9 @@
   "extraResources": [
     { "from": ".next/standalone", "to": "standalone", "filter": ["**/*"] }
   ],
-  "extraMetadata": {},
+  "extraMetadata": {
+    "main": "dist/electron/main.js"
+  },
   "publish": {
     "provider": "github",
     "owner": "anjasta-tarigan",
