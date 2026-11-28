@@ -9,7 +9,6 @@ import {
   createProjectHarnessAgent,
   type ProjectHarnessAgentOptions,
 } from "@/lib/ai/harness-agent";
-import { syslog } from "@/lib/observability/log-store";
 
 vi.mock("@/lib/observability/log-store", () => ({
   syslog: vi.fn(),

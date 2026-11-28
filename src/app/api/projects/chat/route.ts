@@ -614,7 +614,7 @@ export async function POST(req: Request) {
   // the home-grown `streamText` loop. Enabled via PROJECT_HARNESS_AGENT=true.
   if (useHarnessAgent) {
     // Load enabled skills from the DB and disk for harness consumption.
-    let harnessSkills: any[] = [];
+    let harnessSkills: any[] = []; // eslint-disable-line @typescript-eslint/no-explicit-any -- skills are dynamic HarnessAgentSkill[]
     try {
       const skillRows = await listSkills({ enabledOnly: true });
       harnessSkills = skillRows.map((row) => {
@@ -644,12 +644,13 @@ export async function POST(req: Request) {
       budgetTokens,
       systemPrompt,
       skills: harnessSkills,
+      experimental_toolApprovalSecret: approvalSecret,
       messages: await convertToModelMessages(budgetedMessages, {
         ignoreIncompleteToolCalls: true,
         tools: combinedTools,
       }),
       stream: true,
-    } as any);
+    } as any); // eslint-disable-line @typescript-eslint/no-explicit-any -- dynamic HarnessAgentTurnInput with extraTools/skills/prepareCall
 
     return createUIMessageStreamResponse({
       stream: toUIMessageStream({
@@ -664,16 +665,7 @@ export async function POST(req: Request) {
           }
           if (part.type === "finish") {
             return {
-              stopReason:
-                harnessResult.stopReason === "step-cap"
-                  ? "step-cap"
-                  : harnessResult.stopReason === "context-wrap-up"
-                    ? "context-wrap-up"
-                    : harnessStopReason({
-                        steps: 0,
-                        finishReason: harnessResult.finishReason,
-                        contextWrapUp: false,
-                      }),
+              stopReason: harnessResult.stopReason,
             };
           }
           return undefined;

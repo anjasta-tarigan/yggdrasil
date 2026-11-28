@@ -12,10 +12,9 @@
  * `@ai-sdk/workflow-harness`.
  */
 
-import { HarnessAgent } from "@ai-sdk/harness/agent";
-import type { HarnessAgentSession } from "@ai-sdk/harness/agent";
-import { isStepCount } from "ai";
-import { createProjectHarnessAgent, type ProjectHarnessAgentOptions } from "./harness-agent";
+import { isStepCount, type UIMessage } from "ai";
+import type { HarnessAgentSkill } from "@ai-sdk/harness/agent";
+import { createProjectHarnessAgent } from "./harness-agent";
 import { HARNESS_MAX_STEPS } from "./harness-policy";
 import { harnessStopReason } from "./harness-policy";
 import type { HarnessStopReason } from "./harness-policy";
@@ -39,36 +38,52 @@ export interface HarnessAgentTurnInput {
   isGguf?: boolean;
   budgetTokens: number;
   systemPrompt: string;
-  messages: any[]; // UIMessage[] converted to model messages
+  messages: UIMessage[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- HarnessAgent toolChoice is dynamic (string | object)
   toolChoice?: any;
   activeTools?: string[];
   toolOrder?: string[];
   abortSignal?: AbortSignal;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- telemetry options are provider-specific
   telemetry?: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- include options are provider-specific
   include?: any;
-  runtimeContext: any;
-  /** MCP tools merged into the agent's tool surface (host-executed). */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- runtime context is provider-specific
+  runtimeContext?: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- MCP tools have dynamic schemas
   extraTools?: Record<string, any>;
   /** Skills made available to the harness runtime (Phase 2). */
-  skills?: any[];
-  /** Zod schema for per-call options (callOptionsSchema pattern). */
+  skills?: HarnessAgentSkill[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Zod schema is dynamic
   callOptionsSchema?: any;
-  /** Derives per-turn settings between completed turns. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- prepareCall signature is complex
   prepareCall?: any;
-  /** Per-call lifecycle callbacks, forwarded to HarnessAgent.stream()/generate(). */
+  /** HMAC secret for signing tool-approval requests (anti-forgery). */
+  experimental_toolApprovalSecret?: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lifecycle callback signatures vary
   onStart?: (...args: any[]) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lifecycle callback signatures vary
   onStepStart?: (...args: any[]) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lifecycle callback signatures vary
   onLanguageModelCallStart?: (...args: any[]) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lifecycle callback signatures vary
   onLanguageModelCallEnd?: (...args: any[]) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lifecycle callback signatures vary
   onToolExecutionStart?: (...args: any[]) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lifecycle callback signatures vary
   onToolExecutionEnd?: (...args: any[]) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lifecycle callback signatures vary
   onStepEnd?: (...args: any[]) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lifecycle callback signatures vary
   onEnd?: (...args: any[]) => void | Promise<void>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lifecycle callback signatures vary
   onError?: (...args: any[]) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lifecycle callback signatures vary
   onAbort?: (...args: any[]) => void;
   /** Per-chunk stream processing (e.g. raw chunk logging). */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lifecycle callback signatures vary
   onChunk?: (...args: any[]) => void;
-  /** Stream transform (e.g. smoothStream). */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- smoothStream options are dynamic
   experimental_transform?: any;
   /** Max retries for transient provider errors. */
   streamRetries?: number;
@@ -81,12 +96,16 @@ export interface HarnessAgentTurnInput {
  */
 export interface HarnessAgentTurnResult {
   /** The ReadableStream of stream parts, present only when `stream: true`. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- stream parts are dynamic HarnessAgent parts
   stream: ReadableStream<any> | null;
   text: string;
   finishReason: string;
   stopReason: HarnessStopReason;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- step records are dynamic
   steps: any[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- usage metrics are provider-specific
   usage: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- response metadata is provider-specific
   response: any;
 }
 
@@ -124,6 +143,7 @@ export async function runHarnessAgentTurn(
     skills,
     callOptionsSchema,
     prepareCall,
+    experimental_toolApprovalSecret,
     onStart,
     onStepStart,
     onLanguageModelCallStart,
@@ -166,12 +186,17 @@ export async function runHarnessAgentTurn(
     const commonCallOptions = {
       session,
       messages,
+      tools,
+      toolChoice,
+      activeTools,
+      toolOrder,
       abortSignal,
       telemetry,
       experimental_transform,
       streamRetries,
       stopWhen: isStepCount(HARNESS_MAX_STEPS),
       runtimeContext,
+      experimental_toolApprovalSecret,
       onStart,
       onStepStart,
       onLanguageModelCallStart,
@@ -183,6 +208,7 @@ export async function runHarnessAgentTurn(
         syslog("error", "agent", formatErrorDetail(error));
         onError?.({ error });
       },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- abort event shape is dynamic
       onAbort: (event: any) => {
         const reason: unknown = "reason" in event ? event.reason : undefined;
         syslog(
@@ -192,13 +218,17 @@ export async function runHarnessAgentTurn(
         );
         onAbort?.(event);
       },
-    } as any;
+    } as any; // eslint-disable-line @typescript-eslint/no-explicit-any -- commonCallOptions contains dynamic HarnessAgent call options
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- stream parts are dynamic HarnessAgent parts
     let streamResult: ReadableStream<any> | null = null;
     let text = "";
     let finishReason = "";
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- step records are dynamic
     let steps: any[] = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- usage metrics are provider-specific
     let usage: any;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- response metadata is provider-specific
     let response: any;
 
     if (stream) {
@@ -208,7 +238,7 @@ export async function runHarnessAgentTurn(
       // from the finish part.
       const result = await agent.stream({
         ...commonCallOptions,
-        onEnd: async (event: any) => {
+        onEnd: async (event: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any -- event shape is dynamic
           syslog(
             "info",
             "agent",
@@ -216,7 +246,7 @@ export async function runHarnessAgentTurn(
           );
           await onEnd?.(event);
         },
-      } as any);
+      } as any); // eslint-disable-line @typescript-eslint/no-explicit-any -- stream/generate accepts dynamic options
 
       streamResult = result.stream;
       text = "";
@@ -228,7 +258,7 @@ export async function runHarnessAgentTurn(
       // Non-streaming path: await everything.
       const result = await agent.generate({
         ...commonCallOptions,
-      } as any);
+      } as any); // eslint-disable-line @typescript-eslint/no-explicit-any -- stream/generate accepts dynamic options
       text = result.text ?? "";
       finishReason = String(await result.finishReason);
       steps = result.steps;

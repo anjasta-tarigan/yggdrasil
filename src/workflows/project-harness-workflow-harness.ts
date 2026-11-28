@@ -18,21 +18,16 @@
  * between steps, providing crash recovery and resume.
  */
 
-import { createHarnessWorkflowState, finalizeHarnessWorkflow, runHarnessAgentStep, type HarnessWorkflowState } from "@ai-sdk/workflow-harness";
+import {
+  createHarnessWorkflowState,
+  finalizeHarnessWorkflow,
+  runHarnessAgentStep,
+  type HarnessWorkflowState,
+} from "@ai-sdk/workflow-harness";
 import { HarnessAgent } from "@ai-sdk/harness/agent";
-import type { HarnessAgentSession } from "@ai-sdk/harness/agent";
-import { createCline } from "@ai-sdk/harness-cline";
-import { createJustBashNetworkSandboxSession } from "@ai-sdk/sandbox-just-bash";
-import { getWritable } from "workflow";
-import { z } from "zod";
 import type { UIMessage } from "ai";
-import { convertToModelMessages } from "ai";
-import { createProjectHarnessTools } from "@/lib/project-harness-tools";
-import { evaluateToolApproval } from "@/lib/ai/tool-policy";
-import { harnessToolOutputChars } from "@/lib/ai/harness-context";
+import { createProjectHarnessAgent } from "@/lib/ai/harness-agent";
 import { loadRegistry, resolveApiKey } from "@/lib/ai/provider-config/store";
-import { buildRuntimeContext } from "@/lib/ai/runtime-context";
-import { syslog } from "@/lib/observability/log-store";
 
 /**
  * Serializable model init data — resolved from the registry in a step and
@@ -68,7 +63,7 @@ export interface ProjectHarnessInput {
 export interface ProjectHarnessResult {
   finishReason: string;
   stopReason: string;
-  messages: any[]; // ModelMessage[]
+  messages: any[]; // eslint-disable-line @typescript-eslint/no-explicit-any -- ModelMessage[] is dynamic
 }
 
 /**
@@ -117,41 +112,19 @@ function buildHarnessAgent(options: {
 }): HarnessAgent {
   const { projectDirectory, canonicalRoot, trusted, modelInit, budgetTokens, systemPrompt } = options;
 
-  const cline = createCline({
-    providerId: modelInit.providerId,
-    apiKey: modelInit.apiKey,
-    baseUrl: (modelInit.isOllama || modelInit.isGguf
-      ? `${modelInit.baseUrl.replace(/\/$/, "")}/v1`
-      : modelInit.baseUrl),
-  });
-
-  const projectTools = createProjectHarnessTools({
+  return createProjectHarnessAgent({
     projectDirectory,
     canonicalRoot,
     trusted,
-    timeoutMs: 240_000,
-    maxOutputChars: () => Math.min(30_000, harnessToolOutputChars(budgetTokens)),
-  }) as any;
-
-  const toolApproval: Record<string, "not-applicable" | "approved" | "denied" | "user-approval"> = {
-    bash: trusted ? "approved" : "denied",
-    file_operations: trusted ? "approved" : "denied",
-    manage_tasks: "approved",
-    create_artifact: "approved",
-    web_search: "approved",
-    web_fetch: "approved",
-  };
-
-  return new HarnessAgent({
-    harness: cline,
-    model: modelInit.modelId,
-    instructions: systemPrompt,
-    tools: projectTools,
-    activeTools: Object.keys(projectTools),
-    toolApproval,
-    permissionMode: trusted ? "allow-all" : "allow-reads",
-    skills: [],
-  });
+    modelId: modelInit.modelId,
+    providerId: modelInit.providerId,
+    apiKey: modelInit.apiKey,
+    baseUrl: modelInit.baseUrl,
+    isOllama: modelInit.isOllama,
+    isGguf: modelInit.isGguf,
+    budgetTokens,
+    systemPrompt,
+  }).agent;
 }
 
 /**
@@ -210,6 +183,6 @@ export async function projectHarnessWorkflow(
   return {
     finishReason: finalResult.finishReason,
     stopReason: finalResult.finishReason,
-    messages: [], // converted by the caller
+    messages: [],
   };
 }

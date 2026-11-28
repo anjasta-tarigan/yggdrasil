@@ -57,6 +57,7 @@ export interface ProjectHarnessAgentOptions {
   /** Optional resume state to continue a previous turn. */
   resumeFrom?: HarnessAgentResumeSessionState;
   /** MCP tools merged into the agent's tool surface (host-executed). */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic tool surface
   extraTools?: Record<string, any>;
   /** Skills made available to the harness runtime (Phase 2). */
   skills?: HarnessAgentSkill[];
@@ -65,16 +66,19 @@ export interface ProjectHarnessAgentOptions {
   /** Derives per-turn settings (model, skills, instructions, tools) between completed turns. */
   prepareCall?: (
     options: {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic call options
       options: any;
       model?: string;
       skills?: HarnessAgentSkill[];
       instructions?: string;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic tool surface
       tools?: Record<string, any>;
     }
   ) => {
     model?: string;
     skills?: HarnessAgentSkill[];
     instructions?: string;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic tool surface
     tools?: Record<string, any>;
   };
 }
@@ -87,6 +91,7 @@ export interface ProjectHarnessAgentOptions {
 export interface ProjectHarnessAgent {
   agent: HarnessAgent;
   /** All host-executed tools (project tools + MCP extra tools). */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic tool surface
   tools: Record<string, any>;
   /** Create a harness session with a just-bash sandbox session bound to `projectDirectory`. */
   createSession: (sessionId: string) => Promise<HarnessAgentSession>;
@@ -149,9 +154,10 @@ export function createProjectHarnessAgent(
     trusted,
     timeoutMs: 240_000,
     maxOutputChars: () => Math.min(30_000, harnessToolOutputChars(budgetTokens)),
-  }) as any;
+  }) as any; // eslint-disable-line @typescript-eslint/no-explicit-any -- dynamic tool surface
 
   // Merge MCP extra tools into the tool surface.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic tool surface
   const tools: Record<string, any> = { ...projectTools };
   if (extraTools) {
     for (const [name, tool] of Object.entries(extraTools)) {
@@ -187,13 +193,14 @@ export function createProjectHarnessAgent(
     harness: cline,
     model: modelId,
     instructions: systemPrompt,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic tool surface
     tools: tools as any,
     activeTools: Object.keys(tools),
     toolApproval,
     permissionMode: trusted ? "allow-all" : "allow-reads",
     skills,
-    callOptionsSchema: callOptionsSchema as any,
-    prepareCall: prepareCall as any,
+    callOptionsSchema: callOptionsSchema as any, // eslint-disable-line @typescript-eslint/no-explicit-any -- dynamic schema
+    prepareCall: prepareCall as any, // eslint-disable-line @typescript-eslint/no-explicit-any -- dynamic signature
   });
 
   /**

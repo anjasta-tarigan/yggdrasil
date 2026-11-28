@@ -52,6 +52,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Stream registry gains `getOrCreateStreamAbortController()` for server-side
     cancellation without coupling to the client request signal.
 
+- **AI SDK Harness — Claude Code/Codex-class engine for Projects harness**:
+  Added `@ai-sdk/harness` + `@ai-sdk/harness-cline` + `@ai-sdk/sandbox-just-bash`
+  as an in-process coding harness engine behind `PROJECT_HARNESS_AGENT=true`.
+  `HarnessAgent` runs Cline on local disk directories (no network sandbox
+  required), with host-executed project tools (`bash`, `file_operations`,
+  `manage_tasks`, `create_artifact`, `web_search`, `web_fetch`), HMAC-signed
+  tool approval (`experimental_toolApprovalSecret`), skills via
+  `callOptionsSchema`/`prepareCall`, and durable turns via
+  `@ai-sdk/workflow-harness` (`runHarnessAgentStep`,
+  `runHarnessAgentTimeSlice`, `createHarnessWorkflowState`,
+  `finalizeHarnessWorkflow`). The fallback `streamText` path remains the default
+  until the harness-agent path passes exit criteria (≥ 20 consecutive durable
+  runs, zero resume failures, no 409/reconciliation anomalies).
+
 - **Document text extraction — PDF, DOCX, XLSX, PPTX**: the model can now read text
   from Office documents and PDFs attached to chats. Extraction runs server-side
   in `src/lib/ai/attachments.ts` using `pdf-parse`, `mammoth`, `xlsx`, and
