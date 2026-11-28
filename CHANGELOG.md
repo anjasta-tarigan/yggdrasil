@@ -8,6 +8,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Electron release build**: `pnpm build` / `pnpm electron:build` now succeeds.
+  - Removed invalid `turbo` experimental key from `next.config.ts` (Next.js
+    16.3.2 does not accept it).
+  - Split `settings.ts` into server-only `settings.ts` and client-safe
+    `settings.client.ts`, so `sqlite-vec` is no longer traced into the client
+    bundle through `use-chats.ts` → `settings.ts` → `settings-service.ts` →
+    `db/index.ts` (fixes `Module not found: Can't resolve ('sqlite-vec-…')`).
+  - Split `attachments.ts` into client-safe `attachments.ts` and server-only
+    `attachments.server.ts`, so `adm-zip`'s Node.js builtins (`fs`, etc.) are
+    not traced into client bundles (fixes `Module not found: Can't resolve 'fs'`).
+  - Refactored `project-harness-workflow-harness.ts` to import no Node.js
+    built-ins; `HarnessAgent` is created in the route handler and shared via
+    `harness-agent-registry`, so the Workflow DevKit's
+    `createNodeModuleErrorPlugin` no longer throws `workflow-node-module-error`.
+
+### Added
+
+- **Electron desktop app icons**: real tray and window icons
+  (`electron/assets/icon.svg`, `electron/assets/icon.png`) replace the
+  1x1 base64 placeholder; `electron-builder.json` declares them for macOS,
+  Windows, and Linux; `scripts/electron-build.mjs` copies assets into
+  `dist/electron/` so they resolve at runtime.
+
+## [v0.8.19] - 2026-11-28
+
 ### Added
 
 - **Electron desktop wrapper**: `electron/` serves the production Next.js build
