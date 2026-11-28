@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,6 +47,8 @@ import { slugifyServerName, MASKED_SECRET_VALUE } from "@/lib/ai/mcp/config";
 import {
   ArrowClockwise,
   CircleNotch,
+  CaretDownIcon,
+  CaretUpIcon,
   SealCheck,
   Trash,
   Warning,
@@ -296,6 +303,7 @@ export function McpView({ onBack }: { onBack: () => void }) {
   // Per-server action state.
   const [testingId, setTestingId] = useState<string | null>(null);
   const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [collapsedServers, setCollapsedServers] = useState<Set<string>>(new Set());
   const [testResults, setTestResults] = useState<
     Record<string, McpTestResult>
   >({});
@@ -1047,6 +1055,16 @@ export function McpView({ onBack }: { onBack: () => void }) {
                         variant: "outline" as const,
                       };
 
+            const isCollapsed = collapsedServers.has(server.id);
+            const toggleCollapse = () => {
+              setCollapsedServers((prev) => {
+                const next = new Set(prev);
+                if (next.has(server.id)) next.delete(server.id);
+                else next.add(server.id);
+                return next;
+              });
+            };
+
             return (
               <div className="rounded-lg border p-3" key={server.id}>
                 {authError && authServer?.id === server.id && <p className="mb-2 text-destructive text-xs">{authError}</p>}
@@ -1081,7 +1099,27 @@ export function McpView({ onBack }: { onBack: () => void }) {
                     </Badge>
                     <Badge variant={badge.variant}>{badge.label}</Badge>
                   </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <CollapsibleTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={isCollapsed ? "Expand server" : "Collapse server"}
+                        title={isCollapsed ? "Expand server" : "Collapse server"}
+                        onClick={toggleCollapse}
+                      >
+                        {isCollapsed ? (
+                          <CaretDownIcon className="size-3.5" />
+                        ) : (
+                          <CaretUpIcon className="size-3.5" />
+                        )}
+                      </Button>
+                    </CollapsibleTrigger>
+                  </div>
                 </div>
+
+                <Collapsible open={!isCollapsed}>
+                  <CollapsibleContent className="mt-3 space-y-3 pt-3 border-t border-border/50">
 
                 {status?.error && server.enabled && (
                   <p className="mt-2 text-destructive text-xs">
@@ -1334,6 +1372,8 @@ export function McpView({ onBack }: { onBack: () => void }) {
                     )}
                   </div>
                 )}
+              </CollapsibleContent>
+            </Collapsible>
               </div>
             );
           })}
