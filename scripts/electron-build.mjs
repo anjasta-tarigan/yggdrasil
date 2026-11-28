@@ -36,6 +36,7 @@ const buildArgs = process.argv.slice(2);
 const buildEnv = { ...process.env, YGGDRASIL_ELECTRON: "1" };
 const buildResult = spawnSync(process.execPath, [
   fileURLToPath(new URL("build.mjs", import.meta.url)),
+  "build",
 ], {
   stdio: "inherit",
   env: buildEnv,
