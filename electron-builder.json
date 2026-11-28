@@ -59,6 +59,7 @@
     "artifactName": "${productName}-${version}-${arch}.${ext}",
     "category": "Network",
     "description": "Yggdrasil — local AI harness desktop app",
-    "icon": "electron/assets/icon.png"
+    "icon": "electron/assets/icon.png",
+    "maintainer": "SLT Developer <slt@example.com>"
   }
 }

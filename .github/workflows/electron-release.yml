@@ -46,9 +46,9 @@ jobs:
           CSC_LINK: ${{ env.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ env.CSC_KEY_PASSWORD }}
           NODE_OPTIONS: --max-old-space-size=6144
-          # Prevent @electron/rebuild from compiling node-liblzma from
-          # source on Windows (no Visual Studio 17 2022/CMake available).
-          npm_config_build_from_source: false
+          # Skip @electron/rebuild native module rebuilds entirely —
+          # node-liblzma has no Visual Studio 17 2022/CMake on Windows CI.
+          ELECTRON_REBUILD_DISABLE: "1"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -78,9 +78,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NODE_OPTIONS: --max-old-space-size=6144
-          # Prevent @electron/rebuild from compiling node-liblzma from
-          # source; disable -Werror=comment for GCC's Node.js header warnings.
-          npm_config_build_from_source: false
+          # Skip @electron/rebuild native module rebuilds entirely —
+          # node-liblzma's GCC // \\ comments are treated as errors.
+          # Disable -Werror=comment for GCC's Node.js header warnings.
+          ELECTRON_REBUILD_DISABLE: "1"
           CXXFLAGS: -Wno-error=comment
 
       - uses: actions/upload-artifact@v4
