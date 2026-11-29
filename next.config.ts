@@ -12,6 +12,17 @@ const nextConfig: NextConfig = {
   // Disable source maps in production to reduce 300-500MB of build memory.
   // Source maps add no runtime value in production; enable via env var if needed.
   productionBrowserSourceMaps: false,
+  // Keep the Git checkout (which can carry an actions/checkout auth header) and
+  // the local data dir out of the standalone server bundle electron-builder
+  // ships. scripts/electron-build.mjs also removes them after the build as a
+  // second line of defence.
+  outputFileTracingExcludes: {
+    // Keep the Git checkout (which can carry an actions/checkout auth header)
+    // and the local data dir out of the standalone server bundle electron-builder
+    // ships. scripts/electron-build.mjs also removes them after the build as a
+    // second line of defence.
+    '*': ['**/.git/**', '**/data/**'],
+  },
   typescript: {
     // Disable TypeScript type checking during builds to prevent OOM crashes
     // on resource-constrained systems. Type checking is still done via

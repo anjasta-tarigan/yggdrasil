@@ -32,16 +32,17 @@ jobs:
         shell: pwsh
 
       # Decode the Windows Authenticode certificate (.p12) from a base64 secret
-      # into a temp file, then point CSC_LINK at it so electron-builder signs
-      # the NSIS .exe installer. Unsigned if the secret is absent.
-      - run: |
+      # into a temp file, then export CSC_LINK so electron-builder signs the
+      # NSIS .exe installer. Unsigned if the secret is absent.
+      - name: Prepare Windows code signing certificate
+        run: |
           if ("${{ secrets.CSC_LINK }}" -ne "") {
             [System.IO.File]::WriteAllBytes(
               "$env:RUNNER_TEMP/code-sign.p12",
               [System.Convert]::FromBase64String("${{ secrets.CSC_LINK }}")
             )
-            $env:CSC_LINK = "$env:RUNNER_TEMP/code-sign.p12"
-            $env:CSC_KEY_PASSWORD = "${{ secrets.CSC_KEY_PASSWORD }}"
+            "CSC_LINK=$env:RUNNER_TEMP\code-sign.p12" >> $env:GITHUB_ENV
+            "CSC_KEY_PASSWORD=${{ secrets.CSC_KEY_PASSWORD }}" >> $env:GITHUB_ENV
           }
         shell: pwsh
 
@@ -50,8 +51,6 @@ jobs:
           pnpm electron:build --publish=always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_LINK: ${{ env.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ env.CSC_KEY_PASSWORD }}
           NODE_OPTIONS: --max-old-space-size=6144
 
       - uses: actions/upload-artifact@v4
@@ -77,9 +76,6 @@ jobs:
       # skips its native rebuild — it needs CMake/Visual Studio on Windows
       # and fails with GCC -Werror=comment on Linux.
       - run: rm -rf node_modules/node-liblzma
-
-      # electron-builder on Linux needs these for packaging.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfuse2 fuse3
 
       - name: Build & publish Electron installer
         run: >-

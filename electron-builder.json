@@ -7,7 +7,6 @@
   "files": [
     "dist/electron/**/*",
     "electron/assets/**/*",
-    "node_modules/**/*",
     "!node_modules/.cache/**",
     "!node_modules/.bin/**",
     "!node_modules/playwright/**",
@@ -25,7 +24,12 @@
     "!node_modules/sqlite-vec/**"
   ],
   "extraResources": [
-    { "from": ".next/standalone", "to": "standalone", "filter": ["**/*"] }
+    { "from": ".next/standalone", "to": "standalone", "filter": ["**/*"] },
+    {
+      "from": ".next/standalone/node_modules",
+      "to": "standalone/node_modules",
+      "filter": ["**/*"]
+    }
   ],
   "extraMetadata": {
     "main": "dist/electron/main.js"
@@ -33,17 +37,8 @@
   "publish": {
     "provider": "github",
     "owner": "anjasta-tarigan",
-    "repo": "yggdrasil"
-  },
-  "mac": {
-    "target": [
-      { "target": "dmg", "arch": ["arm64", "x64"] }
-    ],
-    "artifactName": "${productName}-${version}-${arch}.${ext}",
-    "icon": "electron/assets/icon.png",
-    "hardenedRuntime": true,
-    "gatekeeperAssess": false,
-    "notarize": false
+    "repo": "yggdrasil",
+    "releaseType": "release"
   },
   "win": {
     "target": [
@@ -54,7 +49,7 @@
   },
   "linux": {
     "target": [
-      { "target": "tar.xz", "arch": ["x64", "arm64"] }
+      { "target": "tar.xz", "arch": ["x64"] }
     ],
     "artifactName": "${productName}-${version}-${arch}.${ext}",
     "category": "Network",

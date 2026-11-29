@@ -3,7 +3,7 @@
 //
 // Runs yggdrasil in Electron during development:
 //
-//   1. Compiles electron/main.ts + preload.ts to dist/electron/.
+//   1. Compiles electron/main.ts + preload.mts to dist/electron/.
 //   2. Starts `next dev -H 127.0.0.1` (port 2302).
 //   3. Waits until the dev server accepts connections.
 //   4. Launches Electron (`electron dist/electron/main.js`) which opens the
@@ -14,20 +14,19 @@
 // Requirements: node >= 24, pnpm, and `pnpm install` (electron runtime +
 // TypeScript for the compile step). No production build step is required.
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { portIsFree, waitForPort } from "../dist/electron/shared/port.js";
 
 const PORT = 2302;
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const TSC = fileURLToPath(new URL("./node_modules/.bin/tsc", import.meta.url));
-const NEXT_BIN = fileURLToPath(new URL("./node_modules/next/dist/bin/next", import.meta.url));
+const TSC = fileURLToPath(new URL("../node_modules/.bin/tsc", import.meta.url));
+const NEXT_BIN = fileURLToPath(new URL("../node_modules/next/dist/bin/next", import.meta.url));
 const ELECTRON_BIN = fileURLToPath(
   new URL(
-    `./node_modules/.bin/electron${process.platform === "win32" ? ".cmd" : ""}`,
+    `../node_modules/.bin/electron${process.platform === "win32" ? ".cmd" : ""}`,
     import.meta.url,
   ),
 );
@@ -65,22 +64,23 @@ if (fs.existsSync(envFile)) {
 // Mark this as the Electron desktop target (dev value; no standalone build needed).
 process.env.YGGDRASIL_ELECTRON = "dev";
 
-if (!(await portIsFree(PORT))) {
-  console.error(`[Yggdrasil Electron] port ${PORT} is already in use.`);
-  process.exit(1);
-}
-
-// 1. Compile the Electron main/preload processes.
-const compile = spawn(process.execPath, [TSC, "-p", "electron/tsconfig.build.json"], {
+// 1. Compile the Electron main/preload processes. This must happen before the
+// port helpers are imported: they live in the compiled dist/electron output.
+const compile = spawnSync(TSC, ["-p", "electron/tsconfig.build.json"], {
+  shell: true,
   stdio: "inherit",
   env: process.env,
   cwd: ROOT,
 });
-const compileResult = await new Promise<number>((resolve) => {
-  compile.on("exit", (code) => resolve(code ?? 1));
-});
-if (compileResult !== 0) {
-  process.exit(compileResult);
+if (compile.status !== 0) {
+  process.exit(compile.status ?? 1);
+}
+
+const { portIsFree, waitForPort } = await import("../dist/electron/shared/port.js");
+
+if (!(await portIsFree(PORT))) {
+  console.error(`[Yggdrasil Electron] port ${PORT} is already in use.`);
+  process.exit(1);
 }
 
 // 2. Start the Next.js dev server in a child process.
@@ -108,6 +108,8 @@ const electronProcess = spawn(ELECTRON_BIN, [path.join(ROOT, "dist/electron/main
   stdio: "inherit",
   env: { ...process.env, NODE_ENV: "development" },
   cwd: ROOT,
+  // .bin/electron is a .cmd shim on Windows.
+  shell: process.platform === "win32",
 });
 
 let electronExited = false;

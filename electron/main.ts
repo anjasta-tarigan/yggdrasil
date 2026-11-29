@@ -28,13 +28,15 @@
 
 import { app, BrowserWindow, ipcMain, session, shell, Tray, nativeImage, Menu, dialog } from "electron";
 import { spawn, ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { createRequire } from "node:module";
 import { Socket } from "node:net";
+import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import fsPromises from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { autoUpdater } from "electron-updater";
-import { portIsFree } from "./shared/port";
+import { portIsFree } from "./shared/port.js";
 import {
   DEFAULT_PORT,
   ELECTRON_CHANNELS,
@@ -43,12 +45,22 @@ import {
   type DownloadProgress,
   type UpdateDownloaded,
   type UpdateInfo,
-} from "./shared/contract";
+} from "./shared/contract.js";
+
+// electron-updater is CommonJS; its `autoUpdater` getter is not statically
+// detectable, so an ESM named import would fail at runtime.
+const require = createRequire(import.meta.url);
+const { autoUpdater } = require("electron-updater") as typeof import("electron-updater");
+
+// `__dirname` does not exist in ESM, but the packaged main process is ESM.
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const IS_DEV = process.env.NODE_ENV === "development" || !app.isPackaged;
 const IS_MAC = process.platform === "darwin";
-const ROOT = IS_DEV ? path.join(__dirname, "..") : process.resourcesPath;
-const SERVER_ENTRY = path.join(ROOT, "standalone", "server.js");
+const DEV_PORT = 2302;
+const DEV_ROOT = path.join(__dirname, "..");
+const PACKAGED_SERVER_DIR = path.join(process.resourcesPath, "standalone");
+let serverRoot = IS_DEV ? DEV_ROOT : PACKAGED_SERVER_DIR;
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
@@ -68,6 +80,63 @@ async function ensureDataDir(): Promise<string> {
   await fsPromises.mkdir(dir, { recursive: true });
   await fsPromises.mkdir(path.join(dir, "logs"), { recursive: true }).catch(() => {});
   return dir;
+}
+
+/**
+ * The Next.js server validates APP_SECRET at import time but never reads the
+ * env file itself, so the desktop app must provide it. Generate one on first
+ * launch, then let `node --env-file` load the rest of ~/.yggdrasil/.env.
+ */
+async function ensureAppSecret(dir: string): Promise<string> {
+  const envPath = path.join(dir, ".env");
+  let text = "";
+  try {
+    text = await fsPromises.readFile(envPath, "utf8");
+  } catch {
+    /* first launch: create the file */
+  }
+  if (/^APP_SECRET=.{32,}$/m.test(text)) return envPath;
+
+  const line = `APP_SECRET=${randomBytes(32).toString("hex")}\n`;
+  const separator = text.length > 0 && !text.endsWith("\n") ? "\n" : "";
+  await fsPromises.writeFile(envPath, text + separator + line, { mode: 0o600 });
+  return envPath;
+}
+
+/**
+ * Root-owned installs (pacman's /opt) cannot create data/ next to the server.
+ * Mirror the bundle into the user data dir with symlinks; server.js is copied
+ * so its __dirname, and therefore process.cwd(), lands in the writable dir.
+ */
+function ensureWritableServerRoot(baseDir: string): string {
+  try {
+    fs.accessSync(PACKAGED_SERVER_DIR, fs.constants.W_OK);
+    return PACKAGED_SERVER_DIR;
+  } catch {
+    /* read-only install: fall through to the runtime mirror */
+  }
+
+  const runtime = path.join(baseDir, "desktop-runtime");
+  fs.mkdirSync(runtime, { recursive: true });
+  for (const entry of fs.readdirSync(PACKAGED_SERVER_DIR)) {
+    if (entry === "data") continue;
+    const src = path.join(PACKAGED_SERVER_DIR, entry);
+    const dst = path.join(runtime, entry);
+    fs.rmSync(dst, { recursive: true, force: true });
+    if (entry === "server.js") fs.copyFileSync(src, dst);
+    else fs.symlinkSync(src, dst);
+  }
+
+  const dataTarget = path.join(baseDir, "data");
+  fs.mkdirSync(dataTarget, { recursive: true });
+  const dataLink = path.join(runtime, "data");
+  try {
+    fs.unlinkSync(dataLink);
+  } catch {
+    /* absent, or a real directory from an older run */
+  }
+  if (!fs.existsSync(dataLink)) fs.symlinkSync(dataTarget, dataLink);
+  return runtime;
 }
 
 function logStream(dir: string): fs.WriteStream {
@@ -124,20 +193,28 @@ async function waitForServer(port: number, timeoutMs = 60_000): Promise<void> {
   throw new Error(`server did not become ready on port ${port} within ${timeoutMs}ms`);
 }
 
-function startServer(port: number): ChildProcess {
+function startServer(port: number, envPath: string): ChildProcess {
   const nodeBin = process.env.YGGDRASIL_ELECTRON_NODE ?? process.execPath;
 
   // Inherit the user's environment so NODE_OPTIONS etc. are honored, then pin
   // production mode and the loopback-only bind address the app already uses.
-  const env = { ...process.env, NODE_ENV: "production" as const, PORT: String(port), HOSTNAME: "127.0.0.1" };
+  // ELECTRON_RUN_AS_NODE is required: process.execPath is the packaged Electron
+  // binary, which would otherwise start a second copy of the app.
+  const env = {
+    ...process.env,
+    ELECTRON_RUN_AS_NODE: "1",
+    NODE_ENV: "production" as const,
+    PORT: String(port),
+    HOSTNAME: "127.0.0.1",
+  };
   const dataDir = process.env.YGGDRASIL_DATA_DIR ?? path.join(os.homedir(), ".yggdrasil");
 
   const logDir = path.join(dataDir, "logs");
   fs.mkdirSync(logDir, { recursive: true });
   const log = logStream(path.dirname(logDir));
 
-  const child = spawn(nodeBin, [SERVER_ENTRY], {
-    cwd: ROOT,
+  const child = spawn(nodeBin, ["--env-file", envPath, path.join(serverRoot, "server.js")], {
+    cwd: serverRoot,
     env,
     stdio: ["ignore", "pipe", "pipe"],
   }) as unknown as ChildProcess & {
@@ -165,8 +242,11 @@ async function launchServer(): Promise<number> {
 
   let lastError: unknown = null;
   let attempted = port;
+  const dataBase = await ensureDataDir();
+  if (!IS_DEV) serverRoot = ensureWritableServerRoot(dataBase);
+  const envPath = await ensureAppSecret(dataBase);
   while (true) {
-    serverProcess = startServer(attempted);
+    serverProcess = startServer(attempted, envPath);
     try {
       await waitForServer(attempted);
       serverPort = attempted;
@@ -201,6 +281,8 @@ function stopServer(): void {
 }
 
 async function restartServer(): Promise<number> {
+  // In dev the Next.js dev server is managed by scripts/electron-dev.mjs.
+  if (IS_DEV) return serverPort;
   stopServer();
   const port = await launchServer();
   return port;
@@ -223,7 +305,7 @@ function createWindow(): void {
     titleBarStyle: IS_MAC ? "hiddenInset" : "default",
     icon: nativeImage.createFromPath(path.join(__dirname, "assets/icon.png")),
     webPreferences: {
-      preload: path.join(__dirname, "preload.js"),
+      preload: path.join(__dirname, "preload.mjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
@@ -263,7 +345,7 @@ function createWindow(): void {
 
 function createTray(): void {
   const icon = nativeImage.createFromPath(
-    path.join(__dirname, "assets/icon.svg"),
+    path.join(__dirname, "assets/icon.png"),
   );
   tray = new Tray(icon);
   const contextMenu = Menu.buildFromTemplate([
@@ -575,11 +657,16 @@ app.on("ready", async () => {
 
   try {
     await ensureDataDir();
-    const port = await launchServer();
+    if (IS_DEV) {
+      // scripts/electron-dev.mjs already runs `next dev` on this port.
+      serverPort = DEV_PORT;
+    } else {
+      serverPort = await launchServer();
+    }
     createWindow();
     createTray();
     setupUpdaterEvents();
-    console.log(`[Yggdrasil Electron] server ready on http://127.0.0.1:${port}`);
+    console.log(`[Yggdrasil Electron] server ready on http://127.0.0.1:${serverPort}`);
   } catch (err) {
     console.error("[Yggdrasil Electron] failed to start:", err);
     dialog.showErrorBox("Yggdrasil failed to start", String(err));
@@ -591,7 +678,7 @@ app.on("activate", () => {
   // macOS: re-open window when dock icon is clicked.
   if (mainWindow === null) {
     void (async () => {
-      if (serverProcess === null) {
+      if (serverProcess === null && !IS_DEV) {
         try {
           await launchServer();
         } catch {
