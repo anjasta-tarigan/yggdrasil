@@ -58,14 +58,14 @@ jobs:
         run: |
           $Tag = "${{ github.ref }}".Replace("refs/tags/", "")
           for ($i = 1; $i -le 150; $i++) {
-            if (gh api repos/${{ github.repository }}/releases/tags/${Tag} -ErrorAction SilentlyContinue) {
-              Write-Host "Release ${Tag} found"
+            if (gh release view $Tag -ErrorAction SilentlyContinue) {
+              Write-Host "Release $Tag found"
               exit 0
             }
-            Write-Host "Waiting for release ${Tag}... (attempt $i/150)"
+            Write-Host "Waiting for release $Tag... (attempt $i/150)"
             Start-Sleep -Seconds 10
           }
-          Write-Error "Release ${Tag} not found after 25 minutes"
+          Write-Error "Release $Tag not found after 25 minutes"
           exit 1
 
       - name: Build & publish Electron installer
@@ -107,14 +107,14 @@ jobs:
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
           for i in $(seq 1 150); do
-            if gh api repos/${{ github.repository }}/releases/tags/${TAG} >/dev/null 2>&1; then
-              echo "Release ${TAG} found"
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              echo "Release $TAG found"
               exit 0
             fi
-            echo "Waiting for release ${TAG}... (attempt $i/150)"
+            echo "Waiting for release $TAG... (attempt $i/150)"
             sleep 10
           done
-          echo "Release ${TAG} not found after 25 minutes" >&2
+          echo "Release $TAG not found after 25 minutes" >&2
           exit 1
 
       - name: Build & publish Electron installer
