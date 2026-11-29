@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [Unreleased]
+
+### Fixed
+
+- **Electron desktop app opens a window again**: `session.defaultSession` was
+  accessed at module load time before `app` was ready, throwing
+  `Session can only be received when app is ready` and crashing the main
+  process before any window was created. The download handler is now
+  registered inside `app.on("ready")`.
+
 ## [v0.8.22] - 2026-11-29
 
 ### Fixed
