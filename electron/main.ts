@@ -525,32 +525,36 @@ ipcMain.handle(ELECTRON_CHANNELS["electron:choose-data-directory"], async () => 
 });
 
 // Forward download progress / completion to all renderer windows.
-session.defaultSession.on("will-download", (_event, downloadItem) => {
-  const downloadId = ++nextDownloadId;
-  sendToAllWindows(ELECTRON_CHANNELS["electron:download-started"], { downloadId, url: downloadItem.getURL() });
+// Registered after `app` is ready: session.defaultSession is only available
+// once the app has finished starting up.
+function setupDownloadHandlers(): void {
+  session.defaultSession.on("will-download", (_event, downloadItem) => {
+    const downloadId = ++nextDownloadId;
+    sendToAllWindows(ELECTRON_CHANNELS["electron:download-started"], { downloadId, url: downloadItem.getURL() });
 
-  downloadItem.on("updated", () => {
-    if (downloadItem.getState() !== "progressing") return;
-    const progress: DownloadProgress = {
-      downloadId,
-      receivedBytes: downloadItem.getReceivedBytes(),
-      totalBytes: downloadItem.getTotalBytes(),
-    };
-    sendToAllWindows(ELECTRON_CHANNELS["electron:update-progress"], progress);
-  });
+    downloadItem.on("updated", () => {
+      if (downloadItem.getState() !== "progressing") return;
+      const progress: DownloadProgress = {
+        downloadId,
+        receivedBytes: downloadItem.getReceivedBytes(),
+        totalBytes: downloadItem.getTotalBytes(),
+      };
+      sendToAllWindows(ELECTRON_CHANNELS["electron:update-progress"], progress);
+    });
 
-  downloadItem.once("done", (_, state) => {
-    const payload: UpdateDownloaded = {
-      downloadId,
-      savePath: state === "completed" ? (downloadItem.getSavePath ? downloadItem.getSavePath() : null) : null,
-      version: null,
-    };
-    sendToAllWindows(ELECTRON_CHANNELS["electron:update-downloaded"], payload);
-    if (state === "completed" && payload.savePath) {
-      shell.openPath(payload.savePath).catch(() => {});
-    }
+    downloadItem.once("done", (_, state) => {
+      const payload: UpdateDownloaded = {
+        downloadId,
+        savePath: state === "completed" ? (downloadItem.getSavePath ? downloadItem.getSavePath() : null) : null,
+        version: null,
+      };
+      sendToAllWindows(ELECTRON_CHANNELS["electron:update-downloaded"], payload);
+      if (state === "completed" && payload.savePath) {
+        shell.openPath(payload.savePath).catch(() => {});
+      }
+    });
   });
-});
+}
 
 function setupSecurityHeaders(): void {
   session.defaultSession.webRequest.onHeadersReceived(
@@ -657,6 +661,7 @@ app.on("ready", async () => {
 
   try {
     await ensureDataDir();
+    setupDownloadHandlers();
     if (IS_DEV) {
       // scripts/electron-dev.mjs already runs `next dev` on this port.
       serverPort = DEV_PORT;
