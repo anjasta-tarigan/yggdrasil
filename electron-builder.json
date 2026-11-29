@@ -54,7 +54,7 @@
   },
   "linux": {
     "target": [
-      { "target": "pacman", "arch": ["x64", "arm64"] }
+      { "target": "tar.xz", "arch": ["x64", "arm64"] }
     ],
     "artifactName": "${productName}-${version}-${arch}.${ext}",
     "category": "Network",
