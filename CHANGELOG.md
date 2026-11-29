@@ -15,6 +15,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Session can only be received when app is ready` and crashing the main
   process before any window was created. The download handler is now
   registered inside `app.on("ready")`.
+- **Arch `makepkg -si` no longer 404s on release artifacts**:
+  `electron-release.yml` now triggers on tag push (`push: tags`) instead of
+  only `release: published`, so the Linux `.tar.xz` installer is reliably
+  built and uploaded to the matching release. The release-creation race is
+  handled with a wait-for-release loop in each job.
+
+### Changed
+
+- **Release workflow**: `electron-release.yml` added `push: tags` trigger so
+  Electron installers build automatically on every release tag (previously
+  only ran via manual `workflow_dispatch`, since `release: published` never
+  fires when `release.yml` creates the release with `GITHUB_TOKEN`).
 
 ## [v0.8.22] - 2026-11-29
 
