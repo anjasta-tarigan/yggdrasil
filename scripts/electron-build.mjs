@@ -47,6 +47,40 @@ if (buildResult.status !== 0) {
   process.exit(buildResult.status ?? 1);
 }
 
+// 1b. Next's standalone output does not include static assets or public files;
+// they must be copied next to server.js by hand.
+const standaloneDir = path.join(ROOT, ".next", "standalone");
+fs.cpSync(path.join(ROOT, "public"), path.join(standaloneDir, "public"), {
+  recursive: true,
+});
+fs.cpSync(path.join(ROOT, ".next", "static"), path.join(standaloneDir, ".next", "static"), {
+  recursive: true,
+});
+
+// File tracing pulls repo files (including .git, which can carry an
+// actions/checkout auth header) and local data into standalone/. The server
+// only needs .next, node_modules, package.json and server.js.
+for (const entry of [
+  ".git",
+  ".gitignore",
+  "AGENTS.md",
+  "CLAUDE.md",
+  "bin",
+  "data",
+  "docs",
+  "electron",
+  "electron-builder.json",
+  "evals",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "prompts",
+  "scripts",
+  "src",
+  "tsconfig.json",
+]) {
+  fs.rmSync(path.join(standaloneDir, entry), { recursive: true, force: true });
+}
+
 // 2. Compile the Electron main/preload processes.
 // shell: true so .bin scripts run on Windows (.cmd files) as well as
 // Linux/macOS (shebang scripts).
@@ -69,11 +103,19 @@ if (fs.existsSync(assetsSrc)) {
   fs.cpSync(assetsSrc, assetsDst, { recursive: true });
 }
 
-// 3. Sanity-check the standalone entry electron-builder will bundle.
-const standaloneEntry = path.join(ROOT, ".next", "standalone", "server.js");
-if (!fs.existsSync(standaloneEntry)) {
-  console.error("[Yggdrasil Electron] standalone server missing at .next/standalone/server.js");
-  process.exit(1);
+// 3. Sanity-check everything electron-builder will bundle. A server.js alone is
+// not runnable: it needs its dependencies and the static assets.
+const required = [
+  path.join(standaloneDir, "server.js"),
+  path.join(standaloneDir, "node_modules", "next", "package.json"),
+  path.join(standaloneDir, ".next", "static"),
+  path.join(standaloneDir, "public"),
+];
+for (const file of required) {
+  if (!fs.existsSync(file)) {
+    console.error(`[Yggdrasil Electron] standalone build incomplete: missing ${path.relative(ROOT, file)}`);
+    process.exit(1);
+  }
 }
 
 const packResult = spawnSync(ELECTRON_BUILDER, buildArgs, {

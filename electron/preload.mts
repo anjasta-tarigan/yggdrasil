@@ -1,17 +1,20 @@
-// electron/preload.ts
+// electron/preload.mts
 //
 // Preload script bridging the isolated renderer and Electron's main process.
 // Exposed to the page as `window.yggdrasil` via contextBridge. Kept small and
 // side-effect free: only the channels listed in INVOKE_CHANNELS may be called
 // from the renderer, so a compromised page cannot reach arbitrary main-process
 // handlers.
+//
+// `.mts` is deliberate: Electron only loads a preload script as ESM when it has
+// the `.mjs` extension, and tsc emits that from `.mts`.
 import { contextBridge, ipcRenderer } from "electron";
 import {
   ELECTRON_CHANNELS,
   type DownloadProgress,
   type UpdateDownloaded,
   type UpdateInfo,
-} from "./shared/contract";
+} from "./shared/contract.js";
 
 // Allowed renderer -> main IPC invocations. Anything not in this list throws.
 const INVOKE_CHANNELS = [
