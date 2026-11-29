@@ -58,7 +58,7 @@ jobs:
         run: |
           $Tag = "${{ github.ref }}".Replace("refs/tags/", "")
           for ($i = 1; $i -le 150; $i++) {
-            if (gh release view $Tag -ErrorAction SilentlyContinue) {
+            if (gh api repos/${{ github.repository }}/releases/tags/$Tag 2>$null) {
               Write-Host "Release $Tag found"
               exit 0
             }
@@ -100,14 +100,14 @@ jobs:
       - run: rm -rf node_modules/node-liblzma
 
       # When triggered by `push: tags` the release may not exist yet
-      # (release.yml creates it in parallel, after a Windows gate job).
-      # Wait for it so `pnpm electron:build --publish=always` has a release
+      # (release.yml creates it in parallel). Wait for it so
+      # `pnpm electron:build --publish=always` has a release
       # to upload to. release.yml typically takes 10-20 min, so wait up to 25.
       - name: Wait for GitHub Release to exist
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
           for i in $(seq 1 150); do
-            if gh release view "$TAG" >/dev/null 2>&1; then
+            if gh api repos/${{ github.repository }}/releases/tags/$TAG >/dev/null 2>&1; then
               echo "Release $TAG found"
               exit 0
             fi
