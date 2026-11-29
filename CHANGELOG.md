@@ -16,17 +16,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   process before any window was created. The download handler is now
   registered inside `app.on("ready")`.
 - **Arch `makepkg -si` no longer 404s on release artifacts**:
-  `electron-release.yml` now triggers on tag push (`push: tags`) instead of
-  only `release: published`, so the Linux `.tar.xz` installer is reliably
-  built and uploaded to the matching release. The release-creation race is
-  handled with a wait-for-release loop in each job.
+  `electron-release.yml` now triggers when the `Release` workflow completes
+  (`workflow_run`), guaranteeing the Linux `.tar.xz` installer is built and
+  uploaded to the matching release before `makepkg` downloads it. Previously it
+  only ran via manual `workflow_dispatch`, because `release: published` never
+  fires when `release.yml` creates the release with `GITHUB_TOKEN`.
 
 ### Changed
 
-- **Release workflow**: `electron-release.yml` added `push: tags` trigger so
-  Electron installers build automatically on every release tag (previously
-  only ran via manual `workflow_dispatch`, since `release: published` never
-  fires when `release.yml` creates the release with `GITHUB_TOKEN`).
+- **Release workflow**: `electron-release.yml` now uses `workflow_run` on the
+  `Release` workflow instead of `release: published` (which never fires for
+  `GITHUB_TOKEN`-created releases) or manual `workflow_dispatch`. Electron
+  installers now build automatically on every release.
 
 ## [v0.8.22] - 2026-11-29
 

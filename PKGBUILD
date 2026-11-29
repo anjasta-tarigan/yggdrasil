@@ -1,6 +1,6 @@
 # Maintainer: SLT Developer <slt@example.com>
 pkgname=yggdrasil
-pkgver=0.8.23
+pkgver=0.8.28
 pkgrel=1
 pkgdesc="Yggdrasil — local AI harness desktop app"
 arch=('x86_64')
