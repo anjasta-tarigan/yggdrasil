@@ -79,7 +79,7 @@ jobs:
       - run: rm -rf node_modules/node-liblzma
 
       # electron-builder on Linux needs these for packaging.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfuse2 fuse3 fakeroot libarchive-tools
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfuse2 fuse3
 
       - name: Build & publish Electron installer
         run: >-
@@ -90,11 +90,7 @@ jobs:
           # Disable -Werror=comment for GCC's Node.js header warnings.
           CXXFLAGS: -Wno-error=comment
 
-      # Rename .pacman → .pkg.tar.zst so Arch Linux's pacman can install them.
-      # fpm outputs .pacman extension which pacman -U does not accept.
-      - run: for f in release/*.pacman; do mv "$f" "${f%.pacman}.pkg.tar.zst"; done
-
       - uses: actions/upload-artifact@v4
         with:
           name: yggdrasil-linux
-          path: release/*.pkg.tar.zst
+          path: release/*.tar.xz
