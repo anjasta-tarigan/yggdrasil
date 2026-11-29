@@ -6,10 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
-## [Unreleased]
+## [v0.8.22] - 2026-11-29
 
 ### Fixed
 
+- **Electron desktop app now launches**: fixed ESM extensionless imports in `main.ts`/`preload.mts` (added `.js`), `__dirname` shim via `fileURLToPath(import.meta.url)`, preload renamed to `preload.mts` (emits `.mjs`) so Electron loads it as ESM, second `extraResources` entry for `standalone/node_modules`, `public` + `.next/static` copied into standalone, server spawned with `ELECTRON_RUN_AS_NODE=1`, `APP_SECRET` loaded from/generated into `~/.yggdrasil/.env`, tray icon uses `icon.png`.
+- **Arch PKGBUILD**: matches real artifact names/arch/dir (`Yggdrasil-x64`), adds `alsa-lib`/`libcups`/`mesa`/`libdrm` depends, `chrome-sandbox` chmod `4755`, app icon installed to hicolor, drops `aarch64`.
+- **GitHub release publishing**: `publish.releaseType` set to `release` so assets upload to existing releases; Windows `CSC_LINK`/`CSC_KEY_PASSWORD` exported to `$GITHUB_ENV` so code signing runs.
 - **Electron release build**: `pnpm build` / `pnpm electron:build` now succeeds.
   - Removed invalid `turbo` experimental key from `next.config.ts` (Next.js
     16.3.2 does not accept it).
