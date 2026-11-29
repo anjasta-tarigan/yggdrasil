@@ -22,6 +22,17 @@
 /dist/
 /release/
 
+# makepkg / Arch package build artifacts (created next to PKGBUILD at repo root)
+/pkg/
+/Yggdrasil-*.tar.xz
+/*.tar.zst
+/yggdrasil.png
+# makepkg extracts source into repo-root `src/` (same dir as the tracked
+# Next.js app source), so ignore only the extracted artifacts there.
+src/Yggdrasil-*.tar.xz
+src/Yggdrasil-*/
+src/yggdrasil.png
+
 # production
 /build
 
