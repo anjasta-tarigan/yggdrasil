@@ -3,9 +3,9 @@ name: Build & publish Electron desktop installers
 on:
   release:
     types: [published]
-  push:
-    tags:
-      - "v*"
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
   workflow_dispatch:
 
 # contents: write is required to upload installer assets to the GitHub Release.
@@ -49,25 +49,6 @@ jobs:
           }
         shell: pwsh
 
-      # When triggered by `push: tags` the release may not exist yet
-      # (release.yml creates it in parallel, after a Windows gate job).
-      # Wait for it so `pnpm electron:build --publish=always` has a release
-      # to upload to. release.yml typically takes 10-20 min, so wait up to 25.
-      - name: Wait for GitHub Release to exist
-        shell: pwsh
-        run: |
-          $Tag = "${{ github.ref }}".Replace("refs/tags/", "")
-          for ($i = 1; $i -le 150; $i++) {
-            if (gh api repos/${{ github.repository }}/releases/tags/$Tag 2>$null) {
-              Write-Host "Release $Tag found"
-              exit 0
-            }
-            Write-Host "Waiting for release $Tag... (attempt $i/150)"
-            Start-Sleep -Seconds 10
-          }
-          Write-Error "Release $Tag not found after 25 minutes"
-          exit 1
-
       - name: Build & publish Electron installer
         run: >-
           pnpm electron:build --publish=always
@@ -98,24 +79,6 @@ jobs:
       # skips its native rebuild — it needs CMake/Visual Studio on Windows
       # and fails with GCC -Werror=comment on Linux.
       - run: rm -rf node_modules/node-liblzma
-
-      # When triggered by `push: tags` the release may not exist yet
-      # (release.yml creates it in parallel). Wait for it so
-      # `pnpm electron:build --publish=always` has a release
-      # to upload to. release.yml typically takes 10-20 min, so wait up to 25.
-      - name: Wait for GitHub Release to exist
-        run: |
-          TAG="${GITHUB_REF#refs/tags/}"
-          for i in $(seq 1 150); do
-            if gh api repos/${{ github.repository }}/releases/tags/$TAG >/dev/null 2>&1; then
-              echo "Release $TAG found"
-              exit 0
-            fi
-            echo "Waiting for release $TAG... (attempt $i/150)"
-            sleep 10
-          done
-          echo "Release $TAG not found after 25 minutes" >&2
-          exit 1
 
       - name: Build & publish Electron installer
         run: >-
