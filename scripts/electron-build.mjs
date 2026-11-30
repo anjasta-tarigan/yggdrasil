@@ -48,7 +48,11 @@ if (buildResult.status !== 0) {
 }
 
 // 1b. Next's standalone output does not include static assets or public files;
-// they must be copied next to server.js by hand.
+// they must be copied next to server.js by hand. smoke-worker.mjs is also
+// not statically imported by Next.js (it is resolved at runtime by
+// src/lib/models/smoke.ts via resolveWorkerPath()), so it must be copied
+// alongside server.js for the isolated child-process smoke test to work in
+// the packaged Electron app.
 const standaloneDir = path.join(ROOT, ".next", "standalone");
 fs.cpSync(path.join(ROOT, "public"), path.join(standaloneDir, "public"), {
   recursive: true,
@@ -56,6 +60,10 @@ fs.cpSync(path.join(ROOT, "public"), path.join(standaloneDir, "public"), {
 fs.cpSync(path.join(ROOT, ".next", "static"), path.join(standaloneDir, ".next", "static"), {
   recursive: true,
 });
+fs.cpSync(
+  path.join(ROOT, "src", "lib", "models", "smoke-worker.mjs"),
+  path.join(standaloneDir, "smoke-worker.mjs"),
+);
 
 // File tracing pulls repo files (including .git, which can carry an
 // actions/checkout auth header) and local data into standalone/. The server

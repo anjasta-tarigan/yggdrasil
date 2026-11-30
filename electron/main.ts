@@ -64,9 +64,19 @@ let serverRoot = IS_DEV ? DEV_ROOT : PACKAGED_SERVER_DIR;
 
 /** Platform-specific app icon so the Start menu / Dock / app menu render it. */
 function iconPath(): string {
-  if (IS_MAC) return path.join(__dirname, "assets/icon.icns");
-  if (process.platform === "win32") return path.join(__dirname, "assets/icon.ico");
-  return path.join(__dirname, "assets/icon.png");
+  // 1. Packaged location: assets copied next to main.js by electron-build.mjs
+  const bundled = path.join(__dirname, "assets");
+  if (fs.existsSync(path.join(bundled, platformIconName()))) return bundled;
+  // 2. Source location: used by electron-dev.mjs (assets not copied to dist/)
+  const source = path.join(__dirname, "..", "assets");
+  if (fs.existsSync(path.join(source, platformIconName()))) return source;
+  return bundled;
+}
+
+function platformIconName(): string {
+  if (IS_MAC) return "icon.icns";
+  if (process.platform === "win32") return "icon.ico";
+  return "icon.png";
 }
 
 let mainWindow: BrowserWindow | null = null;
@@ -661,6 +671,16 @@ app.on("second-instance", () => {
 app.on("ready", async () => {
   setupSecurityHeaders();
   buildMenu();
+
+  // Set explicit app identity so the OS shows the custom icon in the
+  // taskbar (Windows) / dock (macOS) / app menu instead of the default
+  // document icon.
+  if (process.platform === "win32") {
+    app.setAppUserModelId("dev.yggdrasil.desktop");
+  }
+  if (IS_MAC && app.dock) {
+    app.dock.setIcon(nativeImage.createFromPath(iconPath()));
+  }
 
   const gotLock = app.requestSingleInstanceLock();
   if (!gotLock) {

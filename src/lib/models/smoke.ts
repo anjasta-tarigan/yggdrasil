@@ -46,11 +46,17 @@ function resolveWorkerPath(): string {
       syslog("debug", "smoke", `Candidate worker resolution via import.meta.url failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
-  // 3. Bundled runtime (Next.js server): relative to process.cwd()
-  const fromCwd = path.resolve(process.cwd(), "src/lib/models/smoke-worker.mjs");
-  if (fs.existsSync(fromCwd)) return fromCwd;
+  // 3. Bundled runtime (Next.js server): relative to process.cwd().
+    // In Electron's standalone bundle, smoke-worker.mjs is copied to the
+    // standalone root (see scripts/electron-build.mjs), so check both the
+    // source-layout path and the bare cwd-relative path.
+    const fromCwd = path.resolve(process.cwd(), "src/lib/models/smoke-worker.mjs");
+    if (fs.existsSync(fromCwd)) return fromCwd;
 
-  return fromCwd;
+    const fromCwdRoot = path.resolve(process.cwd(), "smoke-worker.mjs");
+    if (fs.existsSync(fromCwdRoot)) return fromCwdRoot;
+
+    return fromCwd;
 }
 
 /**
@@ -82,48 +88,64 @@ export async function runSmokeTest(
 
     let settled = false;
     let workerResult: SmokeTestResult | null = null;
+    let exitCode: number | null = null;
+    let exitSignal: string | null = null;
 
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      try {
-        child.kill("SIGKILL");
-      } catch (err) {
-        syslog("debug", "smoke", `child.kill SIGKILL: ${err instanceof Error ? err.message : String(err)}`);
-      }
-      resolve({ ok: false, error: `Smoke test timed out after ${timeoutMs / 1000}s` });
-    }, timeoutMs);
-
-    child.on("message", (msg: { ok: boolean; outputDims?: number[]; error?: string }) => {
-      if (settled) return;
-      workerResult = msg;
-    });
-
-    child.on("exit", (code, signal) => {
+    const resolveWith = (result: SmokeTestResult): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      resolve(result);
+    };
 
-      // A signal or non-zero exit without a prior IPC message means a
-      // native crash (SIGSEGV, SIGABRT, SIGFPE) or uncaught abort.
-      if (signal || (code !== null && code !== 0 && !workerResult)) {
-        resolve({
-          ok: false,
-          error: `Native crash or abnormal termination during model initialization: ${
-            signal ? `signal ${signal}` : `exit code ${code}`
-          }`,
-          isCrash: true,
-        });
+    const timer = setTimeout(() => {
+      resolveWith({ ok: false, error: `Smoke test timed out after ${timeoutMs / 1000}s` });
+    }, timeoutMs);
+
+    child.on("message", (msg: { ok: boolean; outputDims?: number[]; error?: string }) => {
+      workerResult = msg;
+      // If we already observed an abnormal exit, the IPC message takes
+      // priority — it carries the real error reason from the child.
+      if (exitCode !== null || exitSignal !== null) {
+        resolveWith(workerResult);
+      }
+    });
+
+    child.on("exit", (code, signal) => {
+      exitCode = code;
+      exitSignal = signal;
+
+      // If the child already sent an IPC result, use it (it contains the
+      // actual error rather than a generic "native crash" label).
+      if (workerResult) {
+        resolveWith(workerResult);
         return;
       }
 
-      if (workerResult) {
-        resolve(workerResult);
-      } else {
-        // Exited cleanly with code 0 but no IPC message (should not happen
-        // if the worker uses process.send callback before exit).
-        resolve({ ok: false, error: `Process exited with code ${code}` });
+      // A clean exit with code 0 but no IPC message is unexpected but not a crash.
+      if (code === 0 && signal === null) {
+        resolveWith({ ok: false, error: `Process exited with code ${code}` });
+        return;
       }
+
+      // A signal or non-zero exit without a prior IPC message could be a
+      // native crash (SIGSEGV, SIGABRT, SIGFPE) — but the IPC message may
+      // still be in flight. Yield to the event loop once so a pending
+      // "message" event can be processed before declaring a crash.
+      setImmediate(() => {
+        if (settled) return;
+        if (workerResult) {
+          resolveWith(workerResult);
+          return;
+        }
+        resolveWith({
+          ok: false,
+          error: `Native crash or abnormal termination during model initialization: ${
+            exitSignal ? `signal ${exitSignal}` : `exit code ${exitCode}`
+          }`,
+          isCrash: true,
+        });
+      });
     });
 
     child.on("error", (err) => {

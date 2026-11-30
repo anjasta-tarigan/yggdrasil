@@ -20,6 +20,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ONNX reranker smoke test false "native crash" on desktop**: The child-process smoke
+  test reported `Native crash or abnormal termination during model initialization: exit code 1`
+  when a real ORT load error was still in flight over IPC — the parent processed the child's
+  exit event before its error message. IPC results now take priority over exit events, and a
+  short yield lets an in-flight message arrive before declaring a native crash.
+- **Electron packaged app smoke test missing worker script**: `smoke-worker.mjs` was not
+  copied into the standalone Electron bundle, so `resolveWorkerPath()` could not find it
+  after packaging. The build script now copies it alongside `server.js` so the isolated
+  child-process smoke test works in production Electron builds.
+- **Smoke test execution-provider mismatch**: `smoke-worker.mjs` hard-coded `cpu` as the
+  execution provider while the real session uses `resolveDefaultExecutionProviders()` (DML on
+  Windows, CoreML on macOS, CPU elsewhere). The worker now mirrors the same provider ladder,
+  so a smoke-test pass/fail reflects the actual runtime path.
 - **Projects provider select stays in sync with the provider registry**:
   `ProjectsTab` now listens for provider add/edit/delete events so the
   Projects coding harness provider dropdown shows newly added providers
@@ -29,10 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   considers the latest test result, so the Connect / Not Connected label
   updates when you add or test an MCP server instead of staying on a stale
   snapshot value.
-- **Desktop app icon now shows in the app menu / Start menu / Dock**: packaged
-  with platform-specific icons — `.ico` on Windows, `.icns` on macOS, and
-  multi-size PNGs on Linux — so the app menu, taskbar, and window title bar all
-  render the Yggdrasil icon correctly instead of only the window/taskbar icon.
+- **Desktop app icon now shows in the app menu / Start menu / Dock**: Electron now sets
+  `app.setAppUserModelId` on Windows and `app.dock.setIcon` on macOS, and `iconPath()` falls
+  back from the packaged `dist/electron/assets/` to the source `electron/assets/` during
+  development so the Yggdrasil icon renders instead of the default document icon.
 - **Electron desktop app stuck on loading screen**: `Home` gated client
   rendering on `useSyncExternalStore` with a no-op `subscribe`, so React never
   re-checked `getSnapshot()` after hydration and `mounted` stayed `false`,
