@@ -20,7 +20,6 @@
     "!node_modules/tailwindcss/**",
     "!node_modules/next/**",
     "!node_modules/oniguruma/**",
-    "!node_modules/onnxruntime-node/**",
     "!node_modules/sqlite-vec/**"
   ],
   "extraResources": [

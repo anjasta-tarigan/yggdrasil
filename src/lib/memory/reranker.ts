@@ -45,14 +45,27 @@ export type RerankerDbSetting = {
 };
 
 /**
- * Canonical directory where user-placed ONNX reranker models are placed.
- * Models here are discovered and listed in the settings UI, but activation
- * requires explicit user configuration — there is no hardcoded default.
+ * Canonical directory where ONNX reranker models are placed.
+ * Models here are discovered and listed in the settings UI. The default
+ * INT8 quantized model (bge-reranker-v2-m3-int8.onnx) activates
+ * automatically when present — no environment variable required.
  */
 export const CANONICAL_RERANKER_DIR = path.resolve(
   /* turbopackIgnore: true */ process.cwd(),
   /* turbopackIgnore: true */ "data/models/reranker"
 );
+
+/**
+ * Canonical location for the default INT8 quantized model.
+ * If present and ≥ 50 MB, the reranker activates automatically with zero
+ * environment variable configuration.
+ */
+export const CANONICAL_MODEL_PATH = path.join(
+  CANONICAL_RERANKER_DIR,
+  "bge-reranker-v2-m3-int8.onnx"
+);
+
+export const DEFAULT_RERANKER_FILENAME = "bge-reranker-v2-m3-int8.onnx";
 
 /** Minimum byte length for an ONNX model file (~50MB) to reject stubs/404s. */
 const MIN_MODEL_SIZE_BYTES = 50 * 1024 * 1024;
@@ -258,9 +271,13 @@ export function discoverRerankerModels(): DiscoveredRerankerModel[] {
     filename: m.filename,
     path: m.path,
     sizeBytes: m.sizeBytes,
-    isDefault: false,
+    isDefault: path.basename(m.filename) === DEFAULT_RERANKER_FILENAME,
   }));
-  models.sort((a, b) => a.filename.localeCompare(b.filename));
+  models.sort((a, b) => {
+    if (a.isDefault && !b.isDefault) return -1;
+    if (!a.isDefault && b.isDefault) return 1;
+    return a.filename.localeCompare(b.filename);
+  });
   return models;
 }
 
@@ -307,11 +324,15 @@ export function resolveRerankerModelPath(): string | null {
     return configured;
   }
 
-  // 3. First discovered model in CANONICAL_RERANKER_DIR (user-placed only —
-  //    no hardcoded defaults; the user must explicitly configure or place a model)
+  // 3. First discovered model in CANONICAL_RERANKER_DIR (auto-discovery).
   const discovered = discoverRerankerModels();
   if (discovered.length > 0) {
     return discovered[0].path;
+  }
+
+  // 4. CANONICAL_MODEL_PATH if present (default model activates automatically).
+  if (isValidModelFile(CANONICAL_MODEL_PATH)) {
+    return CANONICAL_MODEL_PATH;
   }
 
   return null;
@@ -326,6 +347,7 @@ export type RerankerStatus = {
   provider: "onnx" | "openai-compatible";
   modelPath: string | null;
   sizeBytes?: number;
+  canonicalPath: string | null;
   /** Remote endpoint base URL (when provider === "openai-compatible"). */
   baseUrl?: string;
   /** Remote model name (when provider === "openai-compatible"). */
@@ -371,6 +393,7 @@ export async function getRerankerStatus(): Promise<RerankerStatus> {
       loaded: false, // remote has no "loaded session" concept
       provider: "openai-compatible",
       modelPath: null,
+      canonicalPath: CANONICAL_MODEL_PATH,
       baseUrl,
       model,
       sizeBytes: undefined,
@@ -412,6 +435,7 @@ export async function getRerankerStatus(): Promise<RerankerStatus> {
     provider: "onnx",
     modelPath: resolvedPath,
     sizeBytes,
+    canonicalPath: CANONICAL_MODEL_PATH,
     mode,
     discoveredModels,
     telemetry: getOnnxSlotTelemetry(ONNX_SLOT_RERANKER),

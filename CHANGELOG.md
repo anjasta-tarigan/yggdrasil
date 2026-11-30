@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Neural reranker ONNX enabled by default**: `RERANKER_ENABLED` now defaults to
+  `true` (was `false`), so the bge-reranker-v2-m3 INT8 cross-encoder activates
+  automatically when a valid model file (`data/models/reranker/bge-reranker-v2-m3-int8.onnx`,
+  ≥50 MB) is present. `onnxruntime-node` is now a required dependency and is
+  included in the packaged Electron app. Place your own model file to enable
+  neural reranking; when no valid model exists, the system falls back to cosine
+  RRF. `RERANKER_IDLE_TIMEOUT_MS` accepts `0` to keep the session always-on.
+
 ### Fixed
 
 - **Electron desktop app stuck on loading screen**: `Home` gated client

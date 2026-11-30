@@ -133,17 +133,18 @@ const envSchema = z.object({
   // Reranker (ONNX cross-encoder — lazy-loaded on-demand)
   RERANKER_ENABLED: z
     .enum(["true", "false"])
-    .default("false")
+    .default("true")
     .transform((v) => v === "true"),
   /**
-   * Absolute path to an ONNX reranker model. Must be set explicitly by the user.
+   * Absolute path to an ONNX reranker model. Defaults to
+   * data/models/reranker/bge-reranker-v2-m3-int8.onnx if present and ≥50 MB.
    */
   RERANKER_MODEL_PATH: z.string().optional(),
-  /** ms to keep the ONNX session loaded after last use before releasing it. Defaults to 15 minutes. */
+  /** ms to keep the ONNX session loaded after last use before releasing it. Defaults to 15 minutes. Set to 0 to keep the session always-on. */
   RERANKER_IDLE_TIMEOUT_MS: z.coerce
     .number()
     .int()
-    .positive()
+    .nonnegative()
     .default(900_000),
   /**
    * How many post-RRF candidates to feed into the reranker before slicing
