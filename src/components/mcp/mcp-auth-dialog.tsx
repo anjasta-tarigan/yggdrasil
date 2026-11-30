@@ -71,6 +71,16 @@ interface McpAuthDialogProps {
  *  - API Key: prompts for a key + header name.
  *  - None: marks as configured with no secrets.
  */
+/** Basic client-side check that a string is an http/https URL. */
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function McpAuthDialog({
   open,
   onClose,
@@ -84,6 +94,7 @@ export function McpAuthDialog({
   const [step, setStep] = useState<AuthStep>("method");
   const [apiKey, setApiKey] = useState("");
   const [apiKeyName, setApiKeyName] = useState("");
+  const [manualOAuthUrl, setManualOAuthUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -119,6 +130,7 @@ export function McpAuthDialog({
     setStep("method");
     setApiKey("");
     setApiKeyName("");
+    setManualOAuthUrl("");
     setError(null);
     setBusy(false);
     busyRef.current = false;
@@ -260,7 +272,7 @@ export function McpAuthDialog({
         body: JSON.stringify({
           serverName,
           serverId,
-          authUrl: authMeta?.authUrl,
+          authUrl: authMeta?.authUrl ?? manualOAuthUrl,
           scopes: authMeta?.oauthScopes,
           redirectUri: `${window.location.origin}/api/mcp/auth/callback`,
         }),
@@ -364,15 +376,34 @@ export function McpAuthDialog({
               variant="outline"
               className="w-full justify-start"
               onClick={handleOAuth}
-              disabled={busy || !!discoveryError}
+              disabled={
+                busy ||
+                (!authMeta?.authUrl && !isValidHttpUrl(manualOAuthUrl))
+              }
             >
               <SealCheck className="size-4 mr-2" />
               OAuth
             </Button>
             {discoveryError && (
-              <p className="text-muted-foreground text-xs">
-                OAuth discovery warning: {discoveryError}
-              </p>
+              <div className="space-y-2 pt-1">
+                <p className="text-muted-foreground text-xs">
+                  OAuth discovery warning: {discoveryError}
+                </p>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium leading-none">
+                    OAuth authorization server metadata URL
+                  </label>
+                  <Input
+                    placeholder="https://auth.example.com/.well-known/oauth-authorization-server"
+                    value={manualOAuthUrl}
+                    onChange={(e) => setManualOAuthUrl(e.target.value)}
+                  />
+                  <p className="text-muted-foreground text-xs">
+                    Enter the RFC 8414 authorization server metadata URL
+                    manually when automatic discovery does not publish it.
+                  </p>
+                </div>
+              </div>
             )}
 
             <Button

@@ -54,6 +54,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   error boundary caught it and displayed the generic error message. Moved
   `CollapsibleTrigger` inside `Collapsible` so both the web MCP page and the
   desktop "add new server" flow render correctly.
+- **MCP OAuth button disabled when discovery failed**: automatic OAuth
+  discovery (`RFC 9728` / `RFC 8414`) does not publish metadata for some MCP
+  servers (e.g. Exa, Parallel Search), so the OAuth button stayed disabled and
+  there was no way to proceed. Added a manual authorization server metadata
+  URL input field shown when discovery fails, so users can enter the provider's
+  `RFC 8414` metadata URL (e.g.
+  `https://auth.example.com/.well-known/oauth-authorization-server`) and
+  complete the OAuth flow.
 
 ### Changed
 
