@@ -62,6 +62,13 @@ const DEV_ROOT = path.join(__dirname, "..");
 const PACKAGED_SERVER_DIR = path.join(process.resourcesPath, "standalone");
 let serverRoot = IS_DEV ? DEV_ROOT : PACKAGED_SERVER_DIR;
 
+/** Platform-specific app icon so the Start menu / Dock / app menu render it. */
+function iconPath(): string {
+  if (IS_MAC) return path.join(__dirname, "assets/icon.icns");
+  if (process.platform === "win32") return path.join(__dirname, "assets/icon.ico");
+  return path.join(__dirname, "assets/icon.png");
+}
+
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let serverProcess: ChildProcess | null = null;
@@ -305,7 +312,7 @@ function createWindow(): void {
     show: false,
     title: "Yggdrasil",
     titleBarStyle: IS_MAC ? "hiddenInset" : "default",
-    icon: nativeImage.createFromPath(path.join(__dirname, "assets/icon.png")),
+    icon: nativeImage.createFromPath(iconPath()),
     webPreferences: {
       preload: path.join(__dirname, "preload.mjs"),
       contextIsolation: true,
@@ -346,9 +353,7 @@ function createWindow(): void {
 }
 
 function createTray(): void {
-  const icon = nativeImage.createFromPath(
-    path.join(__dirname, "assets/icon.png"),
-  );
+  const icon = nativeImage.createFromPath(iconPath());
   tray = new Tray(icon);
   const contextMenu = Menu.buildFromTemplate([
     { label: "Show Yggdrasil", click: () => mainWindow?.show() },

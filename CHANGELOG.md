@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Desktop app icon now shows in the app menu / Start menu / Dock**: packaged
+  with platform-specific icons — `.ico` on Windows, `.icns` on macOS, and
+  multi-size PNGs on Linux — so the app menu, taskbar, and window title bar all
+  render the Yggdrasil icon correctly instead of only the window/taskbar icon.
 - **Electron desktop app stuck on loading screen**: `Home` gated client
   rendering on `useSyncExternalStore` with a no-op `subscribe`, so React never
   re-checked `getSnapshot()` after hydration and `mounted` stayed `false`,
