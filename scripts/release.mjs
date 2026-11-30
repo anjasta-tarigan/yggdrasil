@@ -24,6 +24,10 @@ const PACKAGE_PATH = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../package.json"
 );
+const PKGBUILD_PATH = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../PKGBUILD"
+);
 const RELEASE_BRANCH = "development";
 const PRODUCTION_BRANCH = "main";
 
@@ -39,6 +43,20 @@ function capture(command, args) {
 function fail(message) {
   console.error(`ERROR: ${message}`);
   process.exit(1);
+}
+
+/** Bump `pkgver=` in PKGBUILD to the given version. Returns true if changed. */
+function bumpPkgbuildVersion(nextVersion) {
+  const pkgbuild = readFileSync(PKGBUILD_PATH, "utf8");
+  const current = /^pkgver=(.+)$/m.exec(pkgbuild)?.[1];
+  if (!current) {
+    fail(`PKGBUILD at ${PKGBUILD_PATH} has no pkgver= line`);
+  }
+  if (current === nextVersion) return false;
+  const updated = pkgbuild.replace(/^pkgver=.+$/m, `pkgver=${nextVersion}`);
+  writeFileSync(PKGBUILD_PATH, updated);
+  console.log(`[release] Bumping PKGBUILD pkgver ${current} -> ${nextVersion}`);
+  return true;
 }
 
 /** `0.1.0` + "patch" -> `0.1.1`; an explicit `x.y.z` passes through. */
@@ -96,12 +114,23 @@ if (pkg.version === nextVersion) {
   // merge into main). Resume from here rather than trying to commit an
   // unchanged package.json, which would abort the whole release.
   console.log(`[release] package.json is already at ${nextVersion}; resuming.`);
+
+  const pkgbuildChanged = bumpPkgbuildVersion(nextVersion);
+  if (pkgbuildChanged) {
+    run("git", ["add", "PKGBUILD"]);
+    run("git", ["commit", "-m", `chore(release): ${tag}`]);
+    run("git", ["push", "origin", RELEASE_BRANCH]);
+  }
 } else {
   console.log(`[release] Bumping ${pkg.version} -> ${nextVersion}`);
   pkg.version = nextVersion;
   writeFileSync(PACKAGE_PATH, `${JSON.stringify(pkg, null, 2)}\n`);
 
-  run("git", ["add", "package.json"]);
+  const pkgbuildChanged = bumpPkgbuildVersion(nextVersion);
+
+  const files = ["package.json"];
+  if (pkgbuildChanged) files.push("PKGBUILD");
+  run("git", ["add", ...files]);
   run("git", ["commit", "-m", `chore(release): ${tag}`]);
   run("git", ["push", "origin", RELEASE_BRANCH]);
 }
