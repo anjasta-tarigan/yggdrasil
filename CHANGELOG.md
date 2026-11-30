@@ -41,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (mobile breakpoint) both used `useSyncExternalStore` with no-op subscribe,
   causing the same hydration/loading stall as `page.tsx`. Both replaced with
   `useState` + `useEffect`.
+- **Electron app stuck on loading screen due to CSP blocking inline scripts**:
+  `session.defaultSession.webRequest.onHeadersReceived` set
+  `script-src 'self' 'unsafe-eval'` without `'unsafe-inline'`, so Next.js 16's
+  inline scripts (theme initialization + RSC payload delivery via
+  `self.__next_f.push()`) were blocked by Content Security Policy. Without them
+  the page could never hydrate past the spinner. Added `'unsafe-inline'` to
+  `script-src` in the Electron CSP header.
 
 ### Changed
 
