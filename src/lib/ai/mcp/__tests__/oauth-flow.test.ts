@@ -4,6 +4,7 @@ import {
   oauthErrorCookieName,
   oauthFlowCookieName,
   openOAuthFlow,
+  requestOrigin,
   sealOAuthFlow,
   type PendingOAuthFlow,
 } from "../oauth-flow";
@@ -63,5 +64,32 @@ describe("sealed OAuth flow cookie", () => {
     expect(errorCookie).toMatch(/^mcp_oauth_error_[a-f0-9]{16}$/);
     expect(errorCookie).toBe(oauthErrorCookieName("mcp-test"));
     expect(oauthErrorCookieName("other")).not.toBe(errorCookie);
+  });
+});
+
+describe("requestOrigin", () => {
+  it("prefers the browser Host header over req.url's internal origin", () => {
+    const req = new Request("http://localhost:2302/api/mcp/auth/start", {
+      headers: { Host: "127.0.0.1:2302" },
+    });
+    expect(requestOrigin(req)).toBe("http://127.0.0.1:2302");
+  });
+
+  it("honours forwarded host and proto", () => {
+    const req = new Request("http://localhost:2302/api/mcp/auth/start", {
+      headers: {
+        Host: "localhost:2302",
+        "x-forwarded-host": "app.example.com",
+        "x-forwarded-proto": "https",
+      },
+    });
+    expect(requestOrigin(req)).toBe("https://app.example.com");
+  });
+
+  it("falls back to the request URL for a malformed Host header", () => {
+    const req = new Request("http://localhost:2302/api/mcp/auth/start", {
+      headers: { Host: "bad host" },
+    });
+    expect(requestOrigin(req)).toBe("http://localhost:2302");
   });
 });
