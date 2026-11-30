@@ -35,7 +35,11 @@ function logUnexpected(label: string, err: unknown): void {
 }
 
 export function resolveInstallPaths(customBaseDir?: string): InstallPaths {
-  const baseDir = customBaseDir ? path.resolve(customBaseDir) : path.join(os.homedir(), ".yggdrasil");
+  const baseDir = customBaseDir
+    ? path.resolve(customBaseDir)
+    : process.env.YGGDRASIL_DATA_DIR
+      ? path.resolve(process.env.YGGDRASIL_DATA_DIR)
+      : path.join(os.homedir(), ".yggdrasil");
   const dataDir = path.join(baseDir, "data");
   const modelsDir = path.join(dataDir, "models");
   return {

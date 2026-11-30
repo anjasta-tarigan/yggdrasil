@@ -40,13 +40,11 @@ import {
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { cn } from "@/lib/utils";
 import {
-  getMobileSettingsSnapshot,
   loadSettingsSnapshot,
-  subscribeToMobileSettings,
   webSearchFormFromEntries,
   type SettingsSnapshot,
 } from "@/components/settings/snapshot";
-import { useEffect, useMemo, useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useCallback, useRef, useState } from "react";
 
 /**
  * Settings rendered inside the app shell's content area (the sidebar,
@@ -262,11 +260,17 @@ export function SettingsView({
   }, []);
 
   // ── Responsive layout: vertical nav on desktop, horizontal on mobile ──
-  const isMobile = useSyncExternalStore(
-    subscribeToMobileSettings,
-    getMobileSettingsSnapshot,
-    () => false,
-  );
+  const [isMobile, setIsMobile] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return window.matchMedia("(max-width: 767px)").matches;
+  });
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(max-width: 767px)");
+    setIsMobile(mediaQuery.matches);
+    const handler = () => setIsMobile(mediaQuery.matches);
+    mediaQuery.addEventListener("change", handler);
+    return () => mediaQuery.removeEventListener("change", handler);
+  }, []);
 
   // ── Close-guard: dirty tracking + rebuild blocking ──
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);

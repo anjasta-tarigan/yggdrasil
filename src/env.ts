@@ -23,6 +23,7 @@ const envSchema = z.object({
 
   // Database
   DATABASE_PATH: z.string().optional(),
+  YGGDRASIL_DATA_DIR: z.string().optional(),
 
   // Embeddings (Rule 11 / Rule 12: retry + timeout tunables)
   EMBEDDING_FETCH_TIMEOUT_MS: z.coerce

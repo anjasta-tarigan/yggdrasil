@@ -2,7 +2,7 @@
 
 import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, Sphere, Html } from "@react-three/drei";
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useEffect } from "react";
 import * as THREE from "three";
 import { Vector3 } from "three";
 import type { GraphData, GraphNode } from "@/components/statistics/types";
@@ -86,21 +86,16 @@ if (typeof window !== "undefined" && (THREE as unknown as { Timer?: typeof THREE
  * No rubber‑band effect: nodes are fixed on the sphere.
  */
 
-/** Detects prefers-reduced-motion media query to disable WebGL render loop rotations. */
-function subscribeReducedMotion(callback: () => void) {
-  if (typeof window === "undefined") return () => undefined;
-  const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-  mediaQuery.addEventListener("change", callback);
-  return () => mediaQuery.removeEventListener("change", callback);
-}
-
-function getReducedMotionSnapshot() {
-  if (typeof window === "undefined") return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 function usePrefersReducedMotion(): boolean {
-  return useSyncExternalStore(subscribeReducedMotion, getReducedMotionSnapshot, () => false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReducedMotion(mediaQuery.matches);
+    const handler = () => setReducedMotion(mediaQuery.matches);
+    mediaQuery.addEventListener("change", handler);
+    return () => mediaQuery.removeEventListener("change", handler);
+  }, []);
+  return reducedMotion;
 }
 
 /** Resolves CSS variables to computed RGB values that Three.js materials accept. */

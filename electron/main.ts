@@ -200,14 +200,16 @@ function startServer(port: number, envPath: string): ChildProcess {
   // production mode and the loopback-only bind address the app already uses.
   // ELECTRON_RUN_AS_NODE is required: process.execPath is the packaged Electron
   // binary, which would otherwise start a second copy of the app.
+  const dataDir = process.env.YGGDRASIL_DATA_DIR ?? path.join(os.homedir(), ".yggdrasil");
+
   const env = {
     ...process.env,
     ELECTRON_RUN_AS_NODE: "1",
     NODE_ENV: "production" as const,
     PORT: String(port),
     HOSTNAME: "127.0.0.1",
+    YGGDRASIL_DATA_DIR: dataDir,
   };
-  const dataDir = process.env.YGGDRASIL_DATA_DIR ?? path.join(os.homedir(), ".yggdrasil");
 
   const logDir = path.join(dataDir, "logs");
   fs.mkdirSync(logDir, { recursive: true });
