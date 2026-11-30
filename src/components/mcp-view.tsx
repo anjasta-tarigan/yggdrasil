@@ -1099,26 +1099,24 @@ export function McpView({ onBack }: { onBack: () => void }) {
                     </Badge>
                     <Badge variant={badge.variant}>{badge.label}</Badge>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <CollapsibleTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={isCollapsed ? "Expand server" : "Collapse server"}
-                        title={isCollapsed ? "Expand server" : "Collapse server"}
-                        onClick={toggleCollapse}
-                      >
-                        {isCollapsed ? (
-                          <CaretDownIcon className="size-3.5" />
-                        ) : (
-                          <CaretUpIcon className="size-3.5" />
-                        )}
-                      </Button>
-                    </CollapsibleTrigger>
-                  </div>
                 </div>
 
                 <Collapsible open={!isCollapsed}>
+                  <CollapsibleTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={isCollapsed ? "Expand server" : "Collapse server"}
+                      title={isCollapsed ? "Expand server" : "Collapse server"}
+                      onClick={toggleCollapse}
+                    >
+                      {isCollapsed ? (
+                        <CaretDownIcon className="size-3.5" />
+                      ) : (
+                        <CaretUpIcon className="size-3.5" />
+                      )}
+                    </Button>
+                  </CollapsibleTrigger>
                   <CollapsibleContent className="mt-3 space-y-3 pt-3 border-t border-border/50">
 
                 {status?.error && server.enabled && (
