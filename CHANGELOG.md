@@ -26,6 +26,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   uploaded to the matching release before `makepkg` downloads it. Previously it
   only ran via manual `workflow_dispatch`, because `release: published` never
   fires when `release.yml` creates the release with `GITHUB_TOKEN`.
+- **Packaged app stuck on loading screen due to data directory permissions**:
+  The standalone server ignored `YGGDRASIL_DATA_DIR` when resolving the SQLite
+  database path and provider registry location, so when installed by Pacman into
+  the read-only `/opt/yggdrasil/resources/standalone/` it tried to create
+  `data/` there and failed with `EACCES: permission denied`. This made
+  `/api/providers` and `/api/settings` return `500`, so the client never
+  hydrated past the loading screen. `DB_PATH`, `resolveInstallPaths()`,
+  `REGISTRY_PATH`, and `electron/main.ts` now all respect `YGGDRASIL_DATA_DIR`
+  (defaulting to `~/.yggdrasil`), and Electron passes it to the child server
+  process env.
+- **Remaining `useSyncExternalStore` hydration mismatches**:
+  `KnowledgeGraphGlobe.tsx` (prefers-reduced-motion) and `settings-view.tsx`
+  (mobile breakpoint) both used `useSyncExternalStore` with no-op subscribe,
+  causing the same hydration/loading stall as `page.tsx`. Both replaced with
+  `useState` + `useEffect`.
 
 ### Changed
 
