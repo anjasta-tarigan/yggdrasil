@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Electron desktop app stuck on loading screen**: `Home` gated client
+  rendering on `useSyncExternalStore` with a no-op `subscribe`, so React never
+  re-checked `getSnapshot()` after hydration and `mounted` stayed `false`,
+  leaving the app on the Spinner forever. Replaced with `useState` +
+  `useEffect` so the client render reliably transitions past the loading gate.
 - **Electron desktop app opens a window again**: `session.defaultSession` was
   accessed at module load time before `app` was ready, throwing
   `Session can only be received when app is ready` and crashing the main
