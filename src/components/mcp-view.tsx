@@ -587,6 +587,9 @@ export function McpView({ onBack }: { onBack: () => void }) {
       }));
     } finally {
       setTestingId(null);
+      // Refresh the snapshot so the Connect/Not Connected badge reflects
+      // the latest server status from /api/mcp after a test.
+      void refreshSnapshot();
     }
   };
 
@@ -1037,23 +1040,36 @@ export function McpView({ onBack }: { onBack: () => void }) {
               ? { label: "Disabled", variant: "outline" as const }
               : status?.drift && driftCount > 0
                 ? { label: "Drift detected", variant: "destructive" as const }
-                : status?.ok
+                : testResult?.ok
                   ? {
-                      label: `${status.toolCount ?? 0} tool${
-                        status.toolCount === 1 ? "" : "s"
+                      label: `${status?.toolCount ?? 0} tool${
+                        status?.toolCount === 1 ? "" : "s"
                       } active${
-                        status.withheld && status.withheld.length > 0
+                        status?.withheld && status?.withheld.length > 0
                           ? `, ${status.withheld.length} withheld`
                           : ""
                       }`,
                       variant: "secondary" as const,
                     }
-                  : status && !status.ok
-                    ? { label: "Unreachable", variant: "outline" as const }
-                    : {
-                        label: "Not connected yet",
-                        variant: "outline" as const,
-                      };
+                  : status?.ok
+                    ? {
+                        label: `${status.toolCount ?? 0} tool${
+                          status.toolCount === 1 ? "" : "s"
+                        } active${
+                          status.withheld && status.withheld.length > 0
+                            ? `, ${status.withheld.length} withheld`
+                            : ""
+                        }`,
+                        variant: "secondary" as const,
+                      }
+                    : testResult && !testResult.ok
+                      ? { label: "Unreachable", variant: "outline" as const }
+                      : status && !status.ok
+                        ? { label: "Unreachable", variant: "outline" as const }
+                        : {
+                          label: "Not connected yet",
+                          variant: "outline" as const,
+                        };
 
             const isCollapsed = collapsedServers.has(server.id);
             const toggleCollapse = () => {
