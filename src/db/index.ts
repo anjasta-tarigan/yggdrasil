@@ -9,7 +9,10 @@ import { drizzle } from "./node-sqlite-adapter";
 import { withPragma, withTransaction, type CompatDatabaseSync } from "./compat";
 
 const DB_PATH =
-  env.DATABASE_PATH || path.resolve(/* turbopackIgnore: true */ process.cwd(), "data/yggdrasil.db");
+  env.DATABASE_PATH ||
+  (env.YGGDRASIL_DATA_DIR
+    ? path.resolve(env.YGGDRASIL_DATA_DIR, "yggdrasil.db")
+    : path.resolve(/* turbopackIgnore: true */ process.cwd(), "data/yggdrasil.db"));
 
 /** Absolute path of the SQLite file (for diagnostics/settings UI). */
 export const databasePath = DB_PATH;
