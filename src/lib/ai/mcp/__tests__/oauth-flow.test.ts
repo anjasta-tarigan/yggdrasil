@@ -1,11 +1,14 @@
 import { describe, it, expect, vi } from "vitest";
 import {
+  OAUTH_ERROR_TTL_S,
   OAUTH_FLOW_TTL_MS,
-  oauthErrorCookieName,
-  oauthFlowCookieName,
   openOAuthFlow,
+  recordOAuthError,
   requestOrigin,
   sealOAuthFlow,
+  storeOAuthFlow,
+  takeOAuthError,
+  takeOAuthFlow,
   type PendingOAuthFlow,
 } from "../oauth-flow";
 
@@ -28,7 +31,7 @@ function flow(overrides: Partial<PendingOAuthFlow> = {}): PendingOAuthFlow {
   };
 }
 
-describe("sealed OAuth flow cookie", () => {
+describe("sealed OAuth flow", () => {
   it("round-trips a flow", () => {
     const value = flow();
     expect(openOAuthFlow(sealOAuthFlow(value))).toEqual(value);
@@ -57,13 +60,36 @@ describe("sealed OAuth flow cookie", () => {
     const sealed = sealOAuthFlow(flow({ tokenEndpoint: "" }));
     expect(openOAuthFlow(sealed)).toBeNull();
   });
+});
 
-  it("names cookies per flow and derives a safe error-cookie name", () => {
-    expect(oauthFlowCookieName("abc")).toBe("mcp_oauth_flow_abc");
-    const errorCookie = oauthErrorCookieName("mcp-test");
-    expect(errorCookie).toMatch(/^mcp_oauth_error_[a-f0-9]{16}$/);
-    expect(errorCookie).toBe(oauthErrorCookieName("mcp-test"));
-    expect(oauthErrorCookieName("other")).not.toBe(errorCookie);
+describe("pending flow store", () => {
+  it("hands a flow to the callback exactly once", () => {
+    const value = flow({ stateId: "store-once" });
+    storeOAuthFlow(value);
+    expect(takeOAuthFlow("store-once")).toEqual(value);
+    expect(takeOAuthFlow("store-once")).toBeNull();
+  });
+
+  it("drops expired flows", () => {
+    storeOAuthFlow(flow({ stateId: "store-expired", issuedAt: Date.now() - OAUTH_FLOW_TTL_MS - 1 }));
+    expect(takeOAuthFlow("store-expired")).toBeNull();
+  });
+
+  it("records and clears a terminal error", () => {
+    recordOAuthError("mcp-err", "access_denied");
+    expect(takeOAuthError("mcp-err")).toBe("access_denied");
+    expect(takeOAuthError("mcp-err")).toBeNull();
+  });
+
+  it("drops stale errors", () => {
+    const now = Date.now();
+    recordOAuthError("mcp-stale", "token_exchange_failed");
+    vi.spyOn(Date, "now").mockReturnValue(now + OAUTH_ERROR_TTL_S * 1000 + 1);
+    try {
+      expect(takeOAuthError("mcp-stale")).toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
 

@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getMcpServerConfigs } from "@/lib/ai/mcp/manager";
 import {
   describeOAuthError,
-  oauthErrorCookieName,
-  oauthErrorCookieOptions,
+  takeOAuthError,
 } from "@/lib/ai/mcp/oauth-flow";
 
 export const dynamic = "force-dynamic";
@@ -14,9 +13,9 @@ export const dynamic = "force-dynamic";
  *
  * POST { serverName?, serverId?, since? } → { status: "pending" | "complete" | "error" }
  *
- * The callback records terminal failures in a short-lived cookie so this poll
- * can report them even though the popup and the settings tab are different
- * browsing contexts.
+ * The callback records terminal failures server-side so this poll can report
+ * them even though the popup and the settings tab are different browsing
+ * contexts (or the flow finished in the system browser).
  */
 
 interface StatusRequest {
@@ -58,26 +57,17 @@ export async function POST(req: NextRequest) {
   const completed = status === "configured" && (since === undefined || authenticatedAt >= since);
 
   if (completed) {
-    const response = NextResponse.json({ status: "complete" });
-    // Drop any stale failure marker from an earlier attempt.
-    response.cookies.set(oauthErrorCookieName(config.id), "", {
-      ...oauthErrorCookieOptions(req),
-      maxAge: 0,
-    });
-    return response;
+    // Drop a stale failure marker from an earlier attempt.
+    takeOAuthError(config.id);
+    return NextResponse.json({ status: "complete" });
   }
 
-  const errorCode = req.cookies.get(oauthErrorCookieName(config.id))?.value;
+  const errorCode = takeOAuthError(config.id);
   if (errorCode) {
-    const response = NextResponse.json({
+    return NextResponse.json({
       status: "error",
       error: describeOAuthError(errorCode),
     });
-    response.cookies.set(oauthErrorCookieName(config.id), "", {
-      ...oauthErrorCookieOptions(req),
-      maxAge: 0,
-    });
-    return response;
   }
 
   return NextResponse.json({ status: "pending" });

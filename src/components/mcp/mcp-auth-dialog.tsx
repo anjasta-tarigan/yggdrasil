@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { electronAPI, isElectronDesktop } from "@/lib/electron-client";
 import { SealCheck } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -253,12 +254,16 @@ export function McpAuthDialog({
     consecutiveErrorsRef.current = 0;
     sinceRef.current = undefined;
 
-    // Open the popup synchronously, inside the user gesture. Opening it after
-    // `await fetch` counts as a popup and gets blocked by most browsers. We
-    // deliberately omit "noopener": it makes `window.open` return null and
-    // severs `window.opener`, which the completion page needs for postMessage.
-    const popup = window.open("about:blank", "_blank");
-    if (!popup) {
+    // In the desktop app, use the user's default browser: the embedded window
+    // cannot share the OAuth flow with a normal browser session, and people
+    // expect their own browser (password managers, existing sessions). In a
+    // web build, open the popup synchronously inside the user gesture — opening
+    // it after `await fetch` counts as a popup and gets blocked by most
+    // browsers. We deliberately omit "noopener": it makes `window.open` return
+    // null and severs `window.opener`, which the completion page needs for
+    // postMessage.
+    const popup = isElectronDesktop ? null : window.open("about:blank", "_blank");
+    if (!isElectronDesktop && !popup) {
       fail("Could not open authorization tab. Allow popups for this site and try again.");
       return;
     }
@@ -288,12 +293,21 @@ export function McpAuthDialog({
       sinceRef.current =
         typeof data.startedAt === "number" ? data.startedAt : undefined;
 
-      // Send the popup to the provider. If a popup blocker or an extension
-      // closed it we can still poll: the callback records status server-side.
-      try {
-        popup.location.href = data.authUrl;
-      } catch {
-        window.open(data.authUrl, "_blank", "noopener,noreferrer");
+      if (isElectronDesktop) {
+        const opened = await electronAPI.openExternal(data.authUrl);
+        if (!opened.ok) {
+          throw new Error(
+            `Could not open your browser: ${opened.error ?? "unknown error"}`
+          );
+        }
+      } else {
+        // Send the popup to the provider. If a popup blocker or an extension
+        // closed it we can still poll: the callback records status server-side.
+        try {
+          popup!.location.href = data.authUrl;
+        } catch {
+          window.open(data.authUrl, "_blank", "noopener,noreferrer");
+        }
       }
 
       setStep("oauth_callback");
@@ -310,7 +324,7 @@ export function McpAuthDialog({
       }, 5 * 60_000);
     } catch (err) {
       try {
-        popup.close();
+        popup?.close();
       } catch {
         // ignore
       }
@@ -464,7 +478,7 @@ export function McpAuthDialog({
             <p className="text-sm">
               {step === "oauth_authorizing"
                 ? "Preparing the authorization request…"
-                : "Complete authentication in the browser tab that opened."}
+                : "Complete authentication in your browser."}
             </p>
             <p className="text-muted-foreground text-xs">
               We will automatically proceed when you return.
