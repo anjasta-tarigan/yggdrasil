@@ -48,6 +48,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `self.__next_f.push()`) were blocked by Content Security Policy. Without them
   the page could never hydrate past the spinner. Added `'unsafe-inline'` to
   `script-src` in the Electron CSP header.
+- **MCP page showed "Alya hit a snag"**: Radix UI `CollapsibleTrigger` was
+  rendered outside its parent `Collapsible` component in `McpView`'s server
+  card, so it threw `useContext(CollapsibleContext)` during render. React's
+  error boundary caught it and displayed the generic error message. Moved
+  `CollapsibleTrigger` inside `Collapsible` so both the web MCP page and the
+  desktop "add new server" flow render correctly.
 
 ### Changed
 
