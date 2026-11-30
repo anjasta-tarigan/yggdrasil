@@ -4,12 +4,9 @@ import { deleteMcpSecret, mcpSecretKey, writeMcpSecret } from "@/lib/ai/mcp/secr
 import { getMcpServerConfigs, updateMcpServer } from "@/lib/ai/mcp/manager";
 import {
   decodeOAuthState,
-  oauthErrorCookieName,
-  oauthErrorCookieOptions,
-  oauthFlowCookieName,
-  oauthFlowCookieOptions,
-  openOAuthFlow,
+  recordOAuthError,
   requestOrigin,
+  takeOAuthFlow,
 } from "@/lib/ai/mcp/oauth-flow";
 
 export const dynamic = "force-dynamic";
@@ -17,12 +14,13 @@ export const dynamic = "force-dynamic";
 /**
  * OAuth callback endpoint.
  *
- * The provider redirects the popup here with ?code=...&state=.... We verify the
- * signed state and the sealed flow cookie, redeem the code with its PKCE
- * verifier, store the tokens, mark the server configured, and redirect to a
- * small completion page. Failures land on the same page with an error code and
- * also set a short-lived cookie so the settings tab's status poll can stop
- * waiting even when `window.opener` was severed by the provider.
+ * The provider redirects back here with ?code=...&state=.... We verify the
+ * signed state, consume the matching pending flow, redeem the code with its
+ * PKCE verifier, store the tokens, mark the server configured, and redirect to
+ * a small completion page. Failures land on the same page with an error code
+ * and are recorded server-side so the settings tab's status poll can stop
+ * waiting even when the flow finished in a different browser (e.g. the system
+ * browser opened by the desktop app) and `window.opener` is unreachable.
  */
 export async function GET(req: NextRequest) {
   const url = new URL(req.url);
@@ -49,26 +47,26 @@ export async function GET(req: NextRequest) {
   if (providerError) {
     const errorCode = providerError === "access_denied" ? "access_denied" : "authorization_failed";
     console.warn(`[api/mcp/auth/callback] Provider returned "${providerError}" for ${serverName ?? serverId ?? "unknown server"}`);
-    return failure(req, origin, errorCode, serverId, serverName, stateId);
+    return failure(origin, errorCode, serverId, serverName);
   }
 
   if (!code || !state) {
-    return failure(req, origin, "missing_code_or_state", serverId, serverName, stateId);
+    return failure(origin, "missing_code_or_state", serverId, serverName);
   }
   if (!stateData) {
-    return failure(req, origin, "invalid_state");
+    return failure(origin, "invalid_state");
   }
   if (!serverId || !stateId) {
-    return failure(req, origin, "invalid_state");
+    return failure(origin, "invalid_state");
   }
 
-  const flow = openOAuthFlow(req.cookies.get(oauthFlowCookieName(stateId))?.value);
+  const flow = takeOAuthFlow(stateId);
   if (!flow || flow.stateId !== stateId || flow.serverId !== serverId) {
-    return failure(req, origin, "expired_state", serverId, serverName, stateId);
+    return failure(origin, "expired_state", serverId, serverName);
   }
 
   if (!getMcpServerConfigs().some((server) => server.id === serverId)) {
-    return failure(req, origin, "unknown_server", serverId, serverName, stateId);
+    return failure(origin, "unknown_server", serverId, serverName);
   }
 
   try {
@@ -103,7 +101,7 @@ export async function GET(req: NextRequest) {
         `[api/mcp/auth/callback] Token exchange failed for "${serverName ?? serverId}" (${tokenRes.status}):`,
         detail.slice(0, 2_000)
       );
-      return failure(req, origin, "token_exchange_failed", serverId, serverName, stateId);
+      return failure(origin, "token_exchange_failed", serverId, serverName);
     }
 
     const tokenData = await tokenRes.json().catch(() => null) as {
@@ -112,7 +110,7 @@ export async function GET(req: NextRequest) {
       expires_in?: unknown;
     } | null;
     if (!tokenData || typeof tokenData.access_token !== "string" || !tokenData.access_token) {
-      return failure(req, origin, "invalid_token_response", serverId, serverName, stateId);
+      return failure(origin, "invalid_token_response", serverId, serverName);
     }
 
     // Store tokens in the secrets store, keyed by server id to match the
@@ -159,30 +157,23 @@ export async function GET(req: NextRequest) {
 
     const params = new URLSearchParams({ serverId });
     if (serverName) params.set("serverName", serverName);
-    const response = NextResponse.redirect(`${origin}/api/mcp/auth/complete?${params.toString()}`);
-    response.cookies.set(oauthFlowCookieName(stateId), "", oauthFlowCookieOptions(req, 0));
-    response.cookies.set(oauthErrorCookieName(serverId), "", { ...oauthErrorCookieOptions(req), maxAge: 0 });
-    return response;
+    return NextResponse.redirect(`${origin}/api/mcp/auth/complete?${params.toString()}`);
   } catch (err) {
     console.error("[api/mcp/auth/callback] Token exchange failed:", err);
-    return failure(req, origin, "exchange_failed", serverId, serverName, stateId);
+    return failure(origin, "exchange_failed", serverId, serverName);
   }
 }
 
 function failure(
-  req: NextRequest,
   origin: string,
   code: string,
   serverId?: string,
-  serverName?: string,
-  stateId?: string
+  serverName?: string
 ): NextResponse {
   const params = new URLSearchParams({ error: code });
   if (serverId) params.set("serverId", serverId);
   if (serverName) params.set("serverName", serverName);
 
-  const response = NextResponse.redirect(`${origin}/api/mcp/auth/complete?${params.toString()}`);
-  if (stateId) response.cookies.set(oauthFlowCookieName(stateId), "", oauthFlowCookieOptions(req, 0));
-  if (serverId) response.cookies.set(oauthErrorCookieName(serverId), code, oauthErrorCookieOptions(req));
-  return response;
+  if (serverId) recordOAuthError(serverId, code);
+  return NextResponse.redirect(`${origin}/api/mcp/auth/complete?${params.toString()}`);
 }

@@ -2,17 +2,19 @@
  * Pending OAuth flow state for MCP servers.
  *
  * The authorization-code flow needs values that must not travel through the
- * browser URL (the PKCE verifier and an optional client secret). Storing them
- * in a module-level `Map` breaks as soon as Next.js evaluates two route
- * handlers in separate module graphs, and it never works across workers.
+ * browser URL (the PKCE verifier and an optional client secret). They live in a
+ * process-wide in-memory store keyed by the signed `state` nonce, so the
+ * callback finds them regardless of which browser completes the flow —
+ * including the system browser the desktop app opens instead of an embedded
+ * window. A plain module-level Map is not enough: Next.js may evaluate route
+ * handlers in separate module graphs, so the store hangs off `globalThis`.
  *
- * Instead, the start route seals the flow into an encrypted, HTTP-only cookie
- * scoped to `/api/mcp/auth`. The callback reads it back from the same browser,
- * verifies it against the signed `state` parameter, and consumes the flow.
+ * shortcut: in-process store; move to shared storage if the server ever runs
+ * more than one process.
  */
 
 import { decrypt, encrypt, isEncrypted } from "@/lib/security/encryption";
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const OAUTH_FLOW_TTL_MS = 10 * 60_000;
 export const OAUTH_ERROR_TTL_S = 120;
@@ -140,30 +142,62 @@ export function decodeOAuthState(token: string): Record<string, unknown> | null 
   }
 }
 
-export function oauthFlowCookieName(stateId: string): string {
-  return `mcp_oauth_flow_${stateId}`;
-}
-
-export function oauthErrorCookieName(serverId: string): string {
-  // Server ids are user-supplied, so hash before using one in a cookie name.
-  const digest = createHash("sha256").update(serverId).digest("hex").slice(0, 16);
-  return `mcp_oauth_error_${digest}`;
-}
-
-type CookieOptions = {
-  httpOnly: true;
-  sameSite: "lax";
-  secure: boolean;
-  path: string;
-  maxAge: number;
+type StoredFlow = { sealed: string; issuedAt: number };
+type StoredError = { code: string; issuedAt: number };
+type OAuthMemory = {
+  flows: Map<string, StoredFlow>;
+  errors: Map<string, StoredError>;
 };
 
-function secureCookie(req: Request): boolean {
-  try {
-    return new URL(req.url).protocol === "https:";
-  } catch {
-    return false;
+// Route handlers may be evaluated in separate module graphs, so hang the store
+// off globalThis instead of this module's scope.
+const globalMemory = globalThis as unknown as {
+  __yggdrasilMcpOAuthMemory?: OAuthMemory;
+};
+const memory: OAuthMemory = (globalMemory.__yggdrasilMcpOAuthMemory ??= {
+  flows: new Map(),
+  errors: new Map(),
+});
+
+function pruneExpired(now: number): void {
+  for (const [stateId, entry] of memory.flows) {
+    if (now - entry.issuedAt > OAUTH_FLOW_TTL_MS) memory.flows.delete(stateId);
   }
+  for (const [serverId, entry] of memory.errors) {
+    if (now - entry.issuedAt > OAUTH_ERROR_TTL_S * 1000) memory.errors.delete(serverId);
+  }
+}
+
+/** Keep a pending flow until the callback redeems it or it expires. */
+export function storeOAuthFlow(flow: PendingOAuthFlow): void {
+  pruneExpired(Date.now());
+  memory.flows.set(flow.stateId, {
+    sealed: sealOAuthFlow(flow),
+    issuedAt: flow.issuedAt,
+  });
+}
+
+/** Read and consume a pending flow; a state can only complete once. */
+export function takeOAuthFlow(stateId: string): PendingOAuthFlow | null {
+  const entry = memory.flows.get(stateId);
+  if (!entry) return null;
+  memory.flows.delete(stateId);
+  return openOAuthFlow(entry.sealed);
+}
+
+/** Record a terminal failure for the settings poll to report. */
+export function recordOAuthError(serverId: string, code: string): void {
+  pruneExpired(Date.now());
+  memory.errors.set(serverId, { code, issuedAt: Date.now() });
+}
+
+/** Read and clear a recorded failure, if it is still fresh. */
+export function takeOAuthError(serverId: string): string | null {
+  const entry = memory.errors.get(serverId);
+  if (!entry) return null;
+  memory.errors.delete(serverId);
+  if (Date.now() - entry.issuedAt > OAUTH_ERROR_TTL_S * 1000) return null;
+  return entry.code;
 }
 
 /**
@@ -188,26 +222,6 @@ export function requestOrigin(req: Request): string {
     }
   }
   return url.origin;
-}
-
-export function oauthFlowCookieOptions(req: Request, maxAgeSeconds = Math.floor(OAUTH_FLOW_TTL_MS / 1000)): CookieOptions {
-  return {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: secureCookie(req),
-    path: "/api/mcp/auth",
-    maxAge: maxAgeSeconds,
-  };
-}
-
-export function oauthErrorCookieOptions(req: Request): CookieOptions {
-  return {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: secureCookie(req),
-    path: "/api/mcp/auth",
-    maxAge: OAUTH_ERROR_TTL_S,
-  };
 }
 
 const OAUTH_ERROR_MESSAGES: Record<string, string> = {

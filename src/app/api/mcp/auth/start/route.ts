@@ -8,10 +8,9 @@ import {
 } from "@/lib/ai/mcp/oauth-discovery";
 import {
   encodeOAuthState,
-  oauthFlowCookieName,
-  oauthFlowCookieOptions,
   requestOrigin,
-  sealOAuthFlow,
+  storeOAuthFlow,
+  takeOAuthError,
 } from "@/lib/ai/mcp/oauth-flow";
 import {
   createHash,
@@ -31,9 +30,10 @@ export const dynamic = "force-dynamic";
  *   - scopes: optional override for requested scopes
  *   - redirectUri: where the provider should send the user back
  *
- * Returns { authUrl } and seals the flow (PKCE verifier, client secret, token
- * endpoint) into an HTTP-only cookie so the callback does not depend on
- * module-level state shared between route handlers.
+ * Returns { authUrl } and keeps the flow (PKCE verifier, client secret, token
+ * endpoint) in the server-side flow store so the callback does not depend on
+ * module-level state shared between route handlers, and works whichever
+ * browser completes the authorization.
  */
 
 interface StartAuthRequest {
@@ -182,29 +182,27 @@ export async function POST(req: Request) {
     authEndpoint.searchParams.set("code_challenge_method", "S256");
     authEndpoint.searchParams.set("resource", resource);
 
-    const response = NextResponse.json({
+    storeOAuthFlow({
+      stateId,
+      serverId: server.id,
+      serverName,
+      clientId,
+      clientSecret,
+      redirectUri,
+      tokenEndpoint: metadata.tokenEndpoint,
+      resource,
+      scopes: requestedScopes,
+      codeVerifier,
+      issuedAt,
+    });
+    // A failure from an earlier attempt must not abort this one.
+    takeOAuthError(server.id);
+
+    return NextResponse.json({
       authUrl: authEndpoint.toString(),
       state,
       startedAt: issuedAt,
     });
-    response.cookies.set(
-      oauthFlowCookieName(stateId),
-      sealOAuthFlow({
-        stateId,
-        serverId: server.id,
-        serverName,
-        clientId,
-        clientSecret,
-        redirectUri,
-        tokenEndpoint: metadata.tokenEndpoint,
-        resource,
-        scopes: requestedScopes,
-        codeVerifier,
-        issuedAt,
-      }),
-      oauthFlowCookieOptions(req)
-    );
-    return response;
   } catch (err) {
     console.error("[api/mcp/auth/start] Failed to start OAuth flow:", err);
     const detail = err instanceof Error ? err.message : String(err);
