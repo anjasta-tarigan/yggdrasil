@@ -11,6 +11,11 @@
  * onnxruntime-node directly instead — the only difference vs loadOrt is the
  * test-only customOrtLoader hook, irrelevant for a real child process.
  *
+ * Execution providers: mirrors `resolveDefaultExecutionProviders()` in
+ * src/lib/memory/onnx-session.ts so the smoke test exercises the same
+ * provider stack the real session uses (DML on Windows, CoreML on macOS,
+ * CPU elsewhere), with CPU as the final fallback.
+ *
  * Isolation rationale: ONNX graphs from untrusted sources can trigger native
  * crashes (SIGSEGV, SIGABRT, SIGFPE). Running in a separate OS process
  * guarantees the host server survives and the OS unmaps 100% of native memory
@@ -22,13 +27,33 @@ if (!modelPath) {
   process.exit(1);
 }
 
+function resolveDefaultExecutionProviders(): string[] {
+  const envProv = process.env.ONNX_EXECUTION_PROVIDERS;
+  if (envProv) {
+    const list = envProv
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    if (list.length > 0) return list;
+  }
+  if (process.platform === "win32") {
+    return ["dml", "cpu"];
+  }
+  if (process.platform === "darwin") {
+    return ["coreml", "cpu"];
+  }
+  return ["cpu"];
+}
+
 try {
   const mod = await import("onnxruntime-node");
   // onnxruntime-node is CJS; under ESM the default export is module.exports.
   const ort = mod.default ?? mod;
 
+  const requestedProviders = resolveDefaultExecutionProviders();
+
   const session = await ort.InferenceSession.create(modelPath, {
-    executionProviders: ["cpu"],
+    executionProviders: requestedProviders,
     enableCpuMemArena: false,
     enableMemPattern: false,
     executionMode: "sequential",
