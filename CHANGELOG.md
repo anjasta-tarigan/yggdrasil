@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Projects provider select stays in sync with the provider registry**:
+  `ProjectsTab` now listens for provider add/edit/delete events so the
+  Projects coding harness provider dropdown shows newly added providers
+  without reopening the settings dialog.
 - **MCP Connect/Not Connected badge now syncs with test results**:
   `testServer()` now refreshes the snapshot after probing, and the badge
   considers the latest test result, so the Connect / Not Connected label

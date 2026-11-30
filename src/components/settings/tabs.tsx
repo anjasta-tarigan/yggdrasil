@@ -75,6 +75,7 @@ import type { ProviderConfig } from "@/lib/settings.client";
 import {
   getHarnessSettings,
   getProviders,
+  PROVIDERS_CHANGED_EVENT,
   saveHarnessSettings,
   type HarnessSettings,
 } from "@/lib/settings.client";
@@ -1921,12 +1922,22 @@ export function AboutTab({ about }: AboutTabProps) {
  * PROJECT_HARNESS_AGENT=true is set.
  */
 export function ProjectsTab() {
-  const [providers] = useState<ProviderConfig[]>(() =>
+  const [providers, setProviders] = useState<ProviderConfig[]>(() =>
     getProviders()
   );
   const [harnessCfg, setHarnessCfg] = useState<HarnessSettings>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Keep the Projects provider select in sync with the provider registry
+    // when providers are added/edited/deleted elsewhere in the app (e.g.
+    // ProviderTab). The initial value comes from the useState initializer
+    // above; this effect only handles changes while the dialog is open.
+    const handler = () => setProviders(getProviders());
+    window.addEventListener(PROVIDERS_CHANGED_EVENT, handler);
+    return () => window.removeEventListener(PROVIDERS_CHANGED_EVENT, handler);
+  }, []);
 
   useEffect(() => {
     getHarnessSettings().then(setHarnessCfg);
