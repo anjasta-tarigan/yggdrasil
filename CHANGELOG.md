@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **MCP Connect/Not Connected badge now syncs with test results**:
+  `testServer()` now refreshes the snapshot after probing, and the badge
+  considers the latest test result, so the Connect / Not Connected label
+  updates when you add or test an MCP server instead of staying on a stale
+  snapshot value.
 - **Desktop app icon now shows in the app menu / Start menu / Dock**: packaged
   with platform-specific icons — `.ico` on Windows, `.icns` on macOS, and
   multi-size PNGs on Linux — so the app menu, taskbar, and window title bar all
