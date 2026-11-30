@@ -20,7 +20,7 @@ import { useSystemHealth } from "@/hooks/use-system-health";
 import { decodeModelRef } from "@/lib/settings.client";
 import type { StoredProject } from "@/lib/project-service";
 import { cn } from "@/lib/utils";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 const MODEL_STORAGE_KEY = "yggdrasil:model";
 
@@ -341,13 +341,11 @@ function AppShell() {
 
 export default function Home() {
   // Gate on mount so localStorage is only touched client-side,
-  // avoiding SSR hydration mismatches. useSyncExternalStore is the
-  // lint-clean way to detect hydration completion (no setState in effect).
-  const mounted = useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false
-  );
+  // avoiding SSR hydration mismatches.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   if (!mounted) {
     return (
