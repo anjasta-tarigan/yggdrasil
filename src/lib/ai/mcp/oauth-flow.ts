@@ -166,6 +166,30 @@ function secureCookie(req: Request): boolean {
   }
 }
 
+/**
+ * The browser-facing origin of a request. `new URL(req.url)` can report the
+ * server's own hostname (e.g. `localhost`) even when the browser used
+ * `127.0.0.1` or another alias, so prefer the forwarded/Host headers the
+ * browser actually sent.
+ */
+export function requestOrigin(req: Request): string {
+  const url = new URL(req.url);
+  const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host"))
+    ?.split(",")[0]
+    ?.trim();
+  const proto =
+    req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
+    url.protocol.slice(0, -1);
+  if (host) {
+    try {
+      return new URL(`${proto}://${host}`).origin;
+    } catch {
+      // Malformed Host header: fall back to the request URL.
+    }
+  }
+  return url.origin;
+}
+
 export function oauthFlowCookieOptions(req: Request, maxAgeSeconds = Math.floor(OAUTH_FLOW_TTL_MS / 1000)): CookieOptions {
   return {
     httpOnly: true,

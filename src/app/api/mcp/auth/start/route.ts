@@ -10,6 +10,7 @@ import {
   encodeOAuthState,
   oauthFlowCookieName,
   oauthFlowCookieOptions,
+  requestOrigin,
   sealOAuthFlow,
 } from "@/lib/ai/mcp/oauth-flow";
 import {
@@ -77,8 +78,14 @@ export async function POST(req: Request) {
   }
   try {
     const redirect = new URL(redirectUri);
-    const requestUrl = new URL(req.url);
-    if (redirect.origin !== requestUrl.origin || redirect.pathname !== "/api/mcp/auth/callback") {
+    // The browser builds redirectUri from window.location.origin, which may
+    // differ from req.url's origin (Next can report `localhost` even when the
+    // page was opened via 127.0.0.1 or a host alias). Compare against the
+    // origin the browser actually used.
+    if (
+      redirect.pathname !== "/api/mcp/auth/callback" ||
+      redirect.origin !== requestOrigin(req)
+    ) {
       return NextResponse.json({ error: "Invalid OAuth redirect URI" }, { status: 400 });
     }
   } catch {

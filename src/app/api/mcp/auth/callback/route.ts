@@ -9,6 +9,7 @@ import {
   oauthFlowCookieName,
   oauthFlowCookieOptions,
   openOAuthFlow,
+  requestOrigin,
 } from "@/lib/ai/mcp/oauth-flow";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,9 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: NextRequest) {
   const url = new URL(req.url);
+  // Redirect back to the origin the browser used, not req.url's (which can be
+  // `localhost` while the page is on 127.0.0.1 or a host alias).
+  const origin = requestOrigin(req);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const providerError = url.searchParams.get("error");
@@ -45,26 +49,26 @@ export async function GET(req: NextRequest) {
   if (providerError) {
     const errorCode = providerError === "access_denied" ? "access_denied" : "authorization_failed";
     console.warn(`[api/mcp/auth/callback] Provider returned "${providerError}" for ${serverName ?? serverId ?? "unknown server"}`);
-    return failure(req, url.origin, errorCode, serverId, serverName, stateId);
+    return failure(req, origin, errorCode, serverId, serverName, stateId);
   }
 
   if (!code || !state) {
-    return failure(req, url.origin, "missing_code_or_state", serverId, serverName, stateId);
+    return failure(req, origin, "missing_code_or_state", serverId, serverName, stateId);
   }
   if (!stateData) {
-    return failure(req, url.origin, "invalid_state");
+    return failure(req, origin, "invalid_state");
   }
   if (!serverId || !stateId) {
-    return failure(req, url.origin, "invalid_state");
+    return failure(req, origin, "invalid_state");
   }
 
   const flow = openOAuthFlow(req.cookies.get(oauthFlowCookieName(stateId))?.value);
   if (!flow || flow.stateId !== stateId || flow.serverId !== serverId) {
-    return failure(req, url.origin, "expired_state", serverId, serverName, stateId);
+    return failure(req, origin, "expired_state", serverId, serverName, stateId);
   }
 
   if (!getMcpServerConfigs().some((server) => server.id === serverId)) {
-    return failure(req, url.origin, "unknown_server", serverId, serverName, stateId);
+    return failure(req, origin, "unknown_server", serverId, serverName, stateId);
   }
 
   try {
@@ -99,7 +103,7 @@ export async function GET(req: NextRequest) {
         `[api/mcp/auth/callback] Token exchange failed for "${serverName ?? serverId}" (${tokenRes.status}):`,
         detail.slice(0, 2_000)
       );
-      return failure(req, url.origin, "token_exchange_failed", serverId, serverName, stateId);
+      return failure(req, origin, "token_exchange_failed", serverId, serverName, stateId);
     }
 
     const tokenData = await tokenRes.json().catch(() => null) as {
@@ -108,7 +112,7 @@ export async function GET(req: NextRequest) {
       expires_in?: unknown;
     } | null;
     if (!tokenData || typeof tokenData.access_token !== "string" || !tokenData.access_token) {
-      return failure(req, url.origin, "invalid_token_response", serverId, serverName, stateId);
+      return failure(req, origin, "invalid_token_response", serverId, serverName, stateId);
     }
 
     // Store tokens in the secrets store, keyed by server id to match the
@@ -155,13 +159,13 @@ export async function GET(req: NextRequest) {
 
     const params = new URLSearchParams({ serverId });
     if (serverName) params.set("serverName", serverName);
-    const response = NextResponse.redirect(`${url.origin}/api/mcp/auth/complete?${params.toString()}`);
+    const response = NextResponse.redirect(`${origin}/api/mcp/auth/complete?${params.toString()}`);
     response.cookies.set(oauthFlowCookieName(stateId), "", oauthFlowCookieOptions(req, 0));
     response.cookies.set(oauthErrorCookieName(serverId), "", { ...oauthErrorCookieOptions(req), maxAge: 0 });
     return response;
   } catch (err) {
     console.error("[api/mcp/auth/callback] Token exchange failed:", err);
-    return failure(req, url.origin, "exchange_failed", serverId, serverName, stateId);
+    return failure(req, origin, "exchange_failed", serverId, serverName, stateId);
   }
 }
 
