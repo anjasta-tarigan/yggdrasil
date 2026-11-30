@@ -568,11 +568,13 @@ function setupSecurityHeaders(): void {
       }
       headers["x-content-type-options"] = "nosniff";
       headers["x-frame-options"] = "DENY";
-      // Same-origin-only policy for the local server. Next.js inline
-      // scripts/styles are same-origin, so this stays compatible with the app.
+      // Same-origin-only policy for the local server. `unsafe-inline` on
+      // script-src is required: Next.js 16 uses inline scripts for theme
+      // initialization and RSC payload delivery; without them the page can't
+      // hydrate and stays stuck on the spinner.
       headers["content-security-policy"] =
         "default-src 'self'; " +
-        "script-src 'self' 'unsafe-eval'; " +
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
         "style-src 'self' 'unsafe-inline'; " +
         "img-src 'self' data:; " +
         "connect-src 'self'; " +
