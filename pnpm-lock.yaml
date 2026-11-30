@@ -158,6 +158,9 @@ importers:
       node-cron:
         specifier: ^4.6.0
         version: 4.6.0
+      onnxruntime-node:
+        specifier: ^1.29.0
+        version: 1.29.0
       pdf-parse:
         specifier: ^2.4.5
         version: 2.4.5
@@ -282,10 +285,6 @@ importers:
       vitest:
         specifier: ^4.1.11
         version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@26.2.0)(jsdom@30.0.1(@noble/hashes@1.8.0))(vite@8.2.2(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.0))
-    optionalDependencies:
-      onnxruntime-node:
-        specifier: ^1.29.0
-        version: 1.29.0
 
 packages:
 
@@ -16655,7 +16654,6 @@ snapshots:
       matcher: 4.0.0
       semver: 7.8.6
       serialize-error: 8.1.0
-    optional: true
 
   globals@14.0.0: {}
 
@@ -17661,7 +17659,6 @@ snapshots:
   matcher@4.0.0:
     dependencies:
       escape-string-regexp: 4.0.0
-    optional: true
 
   math-intrinsics@1.1.0: {}
 
@@ -18467,15 +18464,13 @@ snapshots:
       regex: 6.1.0
       regex-recursion: 6.0.2
 
-  onnxruntime-common@1.29.0:
-    optional: true
+  onnxruntime-common@1.29.0: {}
 
   onnxruntime-node@1.29.0:
     dependencies:
       adm-zip: 0.6.1
       global-agent: 4.1.3
       onnxruntime-common: 1.29.0
-    optional: true
 
   open@10.2.0:
     dependencies:
@@ -19361,7 +19356,6 @@ snapshots:
   serialize-error@8.1.0:
     dependencies:
       type-fest: 0.20.2
-    optional: true
 
   serve-static@2.2.1(supports-color@8.1.1):
     dependencies:
@@ -20096,8 +20090,7 @@ snapshots:
   type-fest@0.13.1:
     optional: true
 
-  type-fest@0.20.2:
-    optional: true
+  type-fest@0.20.2: {}
 
   type-fest@0.21.3: {}
 

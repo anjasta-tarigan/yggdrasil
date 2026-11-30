@@ -20,7 +20,6 @@
     "!node_modules/tailwindcss/**",
     "!node_modules/next/**",
     "!node_modules/oniguruma/**",
-    "!node_modules/onnxruntime-node/**",
     "!node_modules/sqlite-vec/**"
   ],
   "extraResources": [
@@ -45,7 +44,7 @@
       { "target": "nsis", "arch": ["x64"] }
     ],
     "artifactName": "${productName}-${version}-${arch}.${ext}",
-    "icon": "electron/assets/icon.png"
+    "icon": "electron/assets/icon.ico"
   },
   "linux": {
     "target": [
@@ -56,5 +55,9 @@
     "description": "Yggdrasil — local AI harness desktop app",
     "icon": "electron/assets/icon.png",
     "maintainer": "SLT Developer <slt@example.com>"
+  },
+  "mac": {
+    "icon": "electron/assets/icon.icns",
+    "artifactName": "${productName}-${version}-${arch}.${ext}"
   }
 }

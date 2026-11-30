@@ -474,7 +474,7 @@ describe("rerankCandidates", () => {
         filename: "bge-reranker-v2-m3-int8.onnx",
         path: path.join(CANONICAL_RERANKER_DIR, "bge-reranker-v2-m3-int8.onnx"),
         sizeBytes: 550 * 1024 * 1024,
-        isDefault: false,
+        isDefault: true,
       });
       expect(models[1]).toEqual({
         filename: "other-model.onnx",
