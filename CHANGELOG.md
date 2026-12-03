@@ -108,6 +108,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `RFC 8414` metadata URL (e.g.
   `https://auth.example.com/.well-known/oauth-authorization-server`) and
   complete the OAuth flow.
+- **PowerShell installer trampoline downgraded to Windows PowerShell 5.1 (`install.ps1`)**: The
+  execution-policy bypass trampoline re-launched the script through `powershell.exe`, which is
+  Windows PowerShell 5.1, even when the user's default shell was PowerShell 7. The version guard
+  then rejected the downgraded session as "PowerShell 7 or newer is required". Use `pwsh.exe`
+  (PowerShell 7+) in the trampoline so the child process matches the edition the user launched
+  from.
 
 ### Changed
 
