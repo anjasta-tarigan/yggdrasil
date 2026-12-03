@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   misread them as `â€”`, broke the string on line 218, and cascaded into "Unexpected token" parse
   errors. Replaced the em dashes with ASCII hyphens so `install.ps1` parses on any PowerShell edition
   and system locale.
+- **Windows PowerShell installer rejects `-Verified` (`install.ps1`)**: Phase 1 forwarded
+  `@PSBoundParameters` when re-launching through `powershell.exe`, which stringified the
+  `[switch]$Verified = $true` to `-Verified "True"`; the child script's switch parameter
+  rejected the string with `ParameterArgumentTransformationError`. Forward `-TargetDir`
+  explicitly and `-Verified` only as a bare switch when set.
 - **ONNX reranker smoke test false "native crash" on desktop**: The child-process smoke
   test reported `Native crash or abnormal termination during model initialization: exit code 1`
   when a real ORT load error was still in flight over IPC — the parent processed the child's
