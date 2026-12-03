@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Windows PowerShell installer fails to parse (`install.ps1`)**: The bootstrap script contained
+  UTF-8 em dash (`—`) characters without a UTF-8 BOM, so PowerShell's system code-page fallback
+  misread them as `â€”`, broke the string on line 218, and cascaded into "Unexpected token" parse
+  errors. Replaced the em dashes with ASCII hyphens so `install.ps1` parses on any PowerShell edition
+  and system locale.
 - **ONNX reranker smoke test false "native crash" on desktop**: The child-process smoke
   test reported `Native crash or abnormal termination during model initialization: exit code 1`
   when a real ORT load error was still in flight over IPC — the parent processed the child's
