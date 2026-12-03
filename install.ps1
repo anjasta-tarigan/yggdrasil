@@ -31,12 +31,14 @@ $ErrorActionPreference = "Stop"
 $selfPath = $MyInvocation.MyCommand.Path
 $restrictive = @("Restricted", "AllSigned", "RemoteSigned") -contains (Get-ExecutionPolicy).ToString()
 if ($selfPath -and $restrictive) {
-    # Re-launch with a bypass policy. Do NOT splat @PSBoundParameters: booleans
-    # (e.g. the [switch]$Verified = $true) get stringified to "True" when passed
-    # to a native command (powershell.exe), and the child script's [switch]
-    # parameter rejects a string with a ParameterArgumentTransformationError.
-    # Forward -TargetDir explicitly (a string, safe to stringify) and -Verified
-    # only as a bare switch when set.
+    # Re-launch with a bypass policy using the same PowerShell edition that is
+    # currently running. pwsh.exe is PowerShell 7+; powershell.exe is Windows
+    # PowerShell 5.1. The installer requires PowerShell 7+, so use pwsh.exe.
+    # Do NOT splat @PSBoundParameters: booleans (e.g. the [switch]$Verified =
+    # $true) get stringified to "True" when passed to a native command, and the
+    # child script's [switch] parameter rejects a string with a
+    # ParameterArgumentTransformationError. Forward -TargetDir explicitly (a
+    # string, safe to stringify) and -Verified only as a bare switch when set.
     $invokeArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $selfPath)
     if ($PSBoundParameters.ContainsKey('TargetDir')) {
         $invokeArgs += "-TargetDir", $PSBoundParameters['TargetDir']
@@ -44,7 +46,7 @@ if ($selfPath -and $restrictive) {
     if ($Verified) {
         $invokeArgs += "-Verified"
     }
-    & powershell.exe @invokeArgs
+    & pwsh.exe @invokeArgs
     return
 }
 
