@@ -31,7 +31,20 @@ $ErrorActionPreference = "Stop"
 $selfPath = $MyInvocation.MyCommand.Path
 $restrictive = @("Restricted", "AllSigned", "RemoteSigned") -contains (Get-ExecutionPolicy).ToString()
 if ($selfPath -and $restrictive) {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $selfPath @PSBoundParameters
+    # Re-launch with a bypass policy. Do NOT splat @PSBoundParameters: booleans
+    # (e.g. the [switch]$Verified = $true) get stringified to "True" when passed
+    # to a native command (powershell.exe), and the child script's [switch]
+    # parameter rejects a string with a ParameterArgumentTransformationError.
+    # Forward -TargetDir explicitly (a string, safe to stringify) and -Verified
+    # only as a bare switch when set.
+    $invokeArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $selfPath)
+    if ($PSBoundParameters.ContainsKey('TargetDir')) {
+        $invokeArgs += "-TargetDir", $PSBoundParameters['TargetDir']
+    }
+    if ($Verified) {
+        $invokeArgs += "-Verified"
+    }
+    & powershell.exe @invokeArgs
     return
 }
 
