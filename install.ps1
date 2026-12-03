@@ -39,7 +39,7 @@ if ($selfPath -and $restrictive) {
 # Route POSIX users to install.sh before any download. $IsLinux/$IsMacOS are
 # PowerShell 7 automatic variables; on Windows PowerShell 5.1 (Windows-only) they
 # are undefined (false), so the guard is a no-op there. Do NOT key this off
-# $env:OS — PowerShell 7 on Linux sets it to "Windows_NT".
+# $env:OS - PowerShell 7 on Linux sets it to "Windows_NT".
 if ($IsLinux -or $IsMacOS) {
     Write-Host "This installer is for Windows only. On your platform use the POSIX installer:"
     Write-Host "  curl -fsSL https://raw.githubusercontent.com/anjasta-tarigan/yggdrasil/main/install.sh | bash"
@@ -163,7 +163,7 @@ if (-not $Verified -and $env:YGGDRASIL_CHANNEL -ne "main") {
         # used to throw "Failed to download install.ps1" and drop the cause; the
         # real failure was TLS rejecting github.com's certificate as "not yet
         # valid" because the machine clock was 8 hours slow. Surface the whole
-        # exception chain, then measure clock skew — the one cause a user can fix
+        # exception chain, then measure clock skew - the one cause a user can fix
         # from this message.
         $reasonParts = @($_.Exception.Message)
         for ($inner = $_.Exception.InnerException; $inner; $inner = $inner.InnerException) {
@@ -193,7 +193,7 @@ if (-not $Verified -and $env:YGGDRASIL_CHANNEL -ne "main") {
 
     # NOTE: do not assign $env:YGGDRASIL_VERSION here. It already holds $version
     # when the user pinned a release, and Phase 2 deliberately checks out main
-    # when it is unset — the assignment was a no-op that read like forwarding.
+    # when it is unset - the assignment was a no-op that read like forwarding.
     # -Verified is consumed here, never forwarded to the CLI installer.
     & $scriptPath -TargetDir $TargetDir -Verified
     return
@@ -215,7 +215,7 @@ if ($trimmedTarget -eq $targetRoot.TrimEnd('\')) {
 $protectedDirs = @($env:USERPROFILE, $env:SystemRoot, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData) | Where-Object { $_ }
 foreach ($protected in $protectedDirs) {
     if ($trimmedTarget -ieq ([System.IO.Path]::GetFullPath($protected)).TrimEnd('\')) {
-        throw "Refusing to install into $protected — that is a system or profile directory. Pass -TargetDir with a dedicated directory, e.g. `$env:USERPROFILE\.yggdrasil."
+        throw "Refusing to install into $protected - that is a system or profile directory. Pass -TargetDir with a dedicated directory, e.g. `$env:USERPROFILE\.yggdrasil."
     }
 }
 if ($env:OneDrive -and $resolvedTarget.StartsWith($env:OneDrive.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) {
@@ -471,7 +471,7 @@ $MIN_HEAP = 256
 $currentHeap = $heapSize
 
 # Windows does not report OOM with the POSIX 137/143 codes. A V8 heap abort
-# surfaces as 0xC0000409, with the reason only in the log — so the exit code
+# surfaces as 0xC0000409, with the reason only in the log - so the exit code
 # alone classified every Windows OOM as a hard failure and the retry-with-
 # smaller-heap path never ran.
 function Test-BuildOutOfMemory([long]$ExitCode, [string]$LogPath) {
@@ -493,7 +493,7 @@ function Invoke-BuildWithTimeout([int]$TimeoutSec, [string]$LogPath) {
     # Build directly with `node scripts/build.mjs build` rather than `pnpm build`.
     # `pnpm build` resolves the "build" script through pnpm, which FAILS with
     # ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL / 'Command "build" not found' when pnpm
-    # treats it as a workspace-recursive command — this happens whenever a
+    # treats it as a workspace-recursive command - this happens whenever a
     # pnpm-workspace.yaml exists in an ancestor of the install target (very common
     # on Windows, e.g. under the user profile) or pnpm is running from a directory
     # whose package.json lacks a "build" script. scripts/build.mjs is
@@ -501,7 +501,7 @@ function Invoke-BuildWithTimeout([int]$TimeoutSec, [string]$LogPath) {
     # spawned it, so invoking it directly is immune to both failure modes.
     # The inner `2>&1 | Tee-Object` streams live progress to BOTH the console
     # (inherited by the parent, so the user sees it in real time) and the build
-    # log — a silent build looks "stuck". `exit $LASTEXITCODE` propagates the
+    # log - a silent build looks "stuck". `exit $LASTEXITCODE` propagates the
     # build's real exit code. We launch it as a child Process and use
     # WaitForExit(ms) for the timeout; on timeout we kill the whole node ->
     # next -> turbopack tree (taskkill /T) so a hung build leaves no orphaned
