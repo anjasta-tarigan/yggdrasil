@@ -52,10 +52,14 @@ try {
 
   const requestedProviders = resolveDefaultExecutionProviders();
 
+  // Allow forcing CPU-only execution via env var (useful for debugging
+  // or systems where GPU providers are known to be broken).
+  const forceCpu = process.env.ONNX_SMOKE_TEST_FORCE_CPU === "1";
+  let activeProviders = forceCpu ? ["cpu"] : requestedProviders;
+
   // Mirror the fallback logic from src/lib/memory/onnx-session.ts:
   // If the preferred provider (e.g. dml, coreml) fails, fall back to CPU.
   let session;
-  let activeProviders = requestedProviders;
   try {
     session = await ort.InferenceSession.create(modelPath, {
       executionProviders: activeProviders,
@@ -126,7 +130,12 @@ try {
   const error = err instanceof Error ? err.message : String(err);
   const result = { ok: false, error };
   if (process.send) {
-    process.send(result, () => process.exit(1));
+    // Send without callback to avoid race where child exits before
+    // parent receives the IPC message. Let the event loop flush the
+    // channel, then exit cleanly.
+    process.send(result);
+    // Brief delay to ensure IPC message is delivered before exit.
+    setTimeout(() => process.exit(1), 100);
   } else {
     process.exit(1);
   }

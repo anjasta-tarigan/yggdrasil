@@ -4,6 +4,7 @@ import type { HfClient } from "./hf-client";
 import type { HfTreeEntry, HfModelInfo, ModelKind } from "./types";
 import { downloadFile, InsufficientDiskError, isSufficientDiskSpace, safeUnlink } from "./download";
 import { runSmokeTest, ModelUnusableError } from "./smoke";
+import { resolveDefaultExecutionProviders } from "@/lib/memory/onnx-session";
 import { getModelDir, writeManifest, sweepOrphans, type ModelManifest } from "./store";
 import { getJobRegistry, type InstallJob } from "./jobs";
 import {
@@ -290,6 +291,13 @@ export async function executeInstall(job: InstallJob, plan: InstallPlan, client:
     return variantLadder[idx] ? path.basename(variantLadder[idx]) : initiallyPicked;
   };
 
+  // Allow forcing CPU-only execution for smoke test via env var.
+  // Useful when GPU providers (DML, CoreML) are broken or cause native crashes.
+  const forceCpuSmokeTest = process.env.ONNX_SMOKE_TEST_FORCE_CPU === "1";
+  const smokeTestProviders = forceCpuSmokeTest
+    ? ["cpu"]
+    : resolveDefaultExecutionProviders();
+
   let smoke: { ok: boolean; error?: string; outputDims?: number[] } | undefined;
   let activeVariant = initiallyPicked;
 
@@ -337,7 +345,7 @@ export async function executeInstall(job: InstallJob, plan: InstallPlan, client:
     }
 
     try {
-      smoke = await runSmokeTest(candidatePath);
+      smoke = await runSmokeTest(candidatePath, 30_000, smokeTestProviders);
     } catch (err) {
       smoke = {
         ok: false,

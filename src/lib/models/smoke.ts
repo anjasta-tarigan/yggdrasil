@@ -65,10 +65,13 @@ function resolveWorkerPath(): string {
  *
  * @param modelPath  Absolute path to the .onnx file to probe.
  * @param timeoutMs  Hard timeout (default 30 s). Kills the child with SIGKILL.
+ * @param executionProviders  Optional execution providers to use (e.g. ["cpu"], ["dml", "cpu"]).
+ *                            If not provided, uses resolveDefaultExecutionProviders() logic.
  */
 export async function runSmokeTest(
   modelPath: string,
   timeoutMs: number = 30_000,
+  executionProviders?: string[],
 ): Promise<SmokeTestResult> {
   return new Promise((resolve) => {
     const workerPath = resolveWorkerPath();
@@ -78,11 +81,18 @@ export async function runSmokeTest(
       (arg) => !arg.startsWith("--inspect") && !arg.startsWith("--debug"),
     );
 
+    // Pass execution providers via env var to the child process.
+    const childEnv = { ...process.env };
+    if (executionProviders && executionProviders.length > 0) {
+      childEnv.ONNX_EXECUTION_PROVIDERS = executionProviders.join(",");
+    }
+
     const child: ChildProcess = spawn(
       process.execPath,
       [...cleanExecArgv, workerPath, modelPath],
       {
         stdio: ["ignore", "pipe", "pipe", "ipc"],
+        env: childEnv,
       },
     );
 
