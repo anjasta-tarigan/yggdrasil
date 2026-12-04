@@ -41,7 +41,7 @@ describe("CLI Argument Parser and Command Dispatcher", () => {
       "/d",
       "/s",
       "/c",
-      '""C:\\Program Files\\pnpm\\pnpm.cmd" install"',
+      '"C:\\Program Files\\pnpm\\pnpm.cmd" install',
     ]);
   });
 });

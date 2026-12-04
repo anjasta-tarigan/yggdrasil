@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Windows `yggdrasil update` fails with quoting error**: `buildWindowsPnpmArgs()` produced
+  `""C:\path\to\pnpm.cmd" install"` (double-quoted entire command) which `cmd.exe /c` stripped
+  the outer quotes from, leaving the inner quotes as part of the executable name. Now quotes only
+  the executable path: `"C:\path\to\pnpm.cmd" install`, so paths with spaces (e.g. `Program Files`)
+  work correctly.
 - **Windows PowerShell installer fails to parse (`install.ps1`)**: The bootstrap script contained
   UTF-8 em dash (`—`) characters without a UTF-8 BOM, so PowerShell's system code-page fallback
   misread them as `â€”`, broke the string on line 218, and cascaded into "Unexpected token" parse

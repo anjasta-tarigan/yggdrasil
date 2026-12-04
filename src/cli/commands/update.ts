@@ -13,7 +13,7 @@ export function findWindowsPnpmCmd(stdout: string): string | null {
 }
 
 export function buildWindowsPnpmArgs(pnpmCmd: string, command: "install" | "build"): string[] {
-  return ["/d", "/s", "/c", `\"\"${pnpmCmd}\" ${command}\"`];
+  return ["/d", "/s", "/c", `"${pnpmCmd}" ${command}`];
 }
 
 async function runPnpm(command: "install" | "build", options: { cwd: string; env?: NodeJS.ProcessEnv }) {
