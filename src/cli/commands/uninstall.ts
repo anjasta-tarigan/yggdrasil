@@ -69,6 +69,21 @@ export async function looksLikeYggdrasilInstall(baseDir: string): Promise<boolea
   return false;
 }
 
+async function removePathSafely(targetPath: string, description: string): Promise<void> {
+  try {
+    await fs.rm(targetPath, { recursive: true, force: true });
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    // ENOENT (path not found) is expected if the directory was already removed or never existed
+    if (errMsg.includes("ENOENT") || errMsg.includes("no such file") || errMsg.includes("cannot find the path")) {
+      console.debug(`[uninstall] ${description} not found (already removed): ${targetPath}`);
+    } else {
+      // Log but don't throw — uninstall should be best-effort for cleanup
+      console.warn(`[uninstall] Failed to remove ${description}: ${errMsg}`);
+    }
+  }
+}
+
 export async function uninstallCommand(options: CliOptions): Promise<void> {
   const paths = resolveInstallPaths(options.dir);
 
@@ -89,7 +104,12 @@ export async function uninstallCommand(options: CliOptions): Promise<void> {
 
   console.log(`[Yggdrasil] Stopping and removing service...`);
   const mgr = getServiceManager();
-  await mgr.uninstallService(paths);
+  try {
+    await mgr.uninstallService(paths);
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.warn(`[uninstall] Service removal failed: ${errMsg}`);
+  }
 
   // Wait for process exit if PID exists
   try {
@@ -99,32 +119,42 @@ export async function uninstallCommand(options: CliOptions): Promise<void> {
       await waitForProcessExit(pid, 10000);
     }
   } catch (err) {
-    console.debug(`[uninstall] Error: ${err instanceof Error ? err.message : String(err)}`);
-    // PID file not present or unreadable
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.debug(`[uninstall] PID wait error (expected if no PID file): ${errMsg}`);
   }
 
   // Remove CLI from PATH on the appropriate platform.
   if (process.platform === "win32") {
-    await removePathFromWindowsUserPath(paths.binDir);
+    try {
+      await removePathFromWindowsUserPath(paths.binDir);
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      console.warn(`[uninstall] PATH cleanup failed: ${errMsg}`);
+    }
   } else {
     const symlink = path.join(os.homedir(), ".local", "bin", "yggdrasil");
-    await fs.rm(symlink, { force: true });
-    await removePathFromProfile();
+    await removePathSafely(symlink, "CLI symlink");
+    try {
+      await removePathFromProfile();
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      console.warn(`[uninstall] Profile cleanup failed: ${errMsg}`);
+    }
   }
 
   // The PID file is never user data — remove it so a stale copy doesn't
   // survive into a fresh install.
-  await fs.rm(paths.pidFile, { force: true });
+  await removePathSafely(paths.pidFile, "PID file");
 
   if (options.purge) {
     console.log(`[Yggdrasil] Purging entire directory ${paths.baseDir}...`);
-    await fs.rm(paths.baseDir, { recursive: true, force: true });
+    await removePathSafely(paths.baseDir, "install directory");
   } else {
     console.log(`[Yggdrasil] Preserving data in ${paths.dataDir}; removing app binaries...`);
-    await fs.rm(paths.appDir, { recursive: true, force: true });
+    await removePathSafely(paths.appDir, "app directory");
     // binDir holds platform service scripts (e.g. Windows start-background.ps1)
     // and is never user data — remove it even in non-purge mode.
-    await fs.rm(paths.binDir, { recursive: true, force: true });
+    await removePathSafely(paths.binDir, "bin directory");
   }
 
   console.log(`[Yggdrasil] Uninstallation completed.`);
