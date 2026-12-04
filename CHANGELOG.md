@@ -43,6 +43,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   execution provider while the real session uses `resolveDefaultExecutionProviders()` (DML on
   Windows, CoreML on macOS, CPU elsewhere). The worker now mirrors the same provider ladder,
   so a smoke-test pass/fail reflects the actual runtime path.
+- **ONNX reranker smoke test fails when preferred execution provider is unavailable**: The
+  smoke test worker (`smoke-worker.mjs`) now mirrors the fallback logic from the main ONNX
+  session (`onnx-session.ts`). On Windows, if DirectML (DML) fails, the smoke test gracefully
+  retries with CPU instead of failing the entire model installation. Same fix applies to CoreML
+  on macOS. This resolves "Smoke test failed" errors during ONNX reranker model download when
+  the preferred GPU provider is unavailable.
 - **Projects provider select stays in sync with the provider registry**:
   `ProjectsTab` now listens for provider add/edit/delete events so the
   Projects coding harness provider dropdown shows newly added providers

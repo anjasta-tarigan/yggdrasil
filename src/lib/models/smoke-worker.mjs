@@ -52,12 +52,35 @@ try {
 
   const requestedProviders = resolveDefaultExecutionProviders();
 
-  const session = await ort.InferenceSession.create(modelPath, {
-    executionProviders: requestedProviders,
-    enableCpuMemArena: false,
-    enableMemPattern: false,
-    executionMode: "sequential",
-  });
+  // Mirror the fallback logic from src/lib/memory/onnx-session.ts:
+  // If the preferred provider (e.g. dml, coreml) fails, fall back to CPU.
+  let session;
+  let activeProviders = requestedProviders;
+  try {
+    session = await ort.InferenceSession.create(modelPath, {
+      executionProviders: activeProviders,
+      enableCpuMemArena: false,
+      enableMemPattern: false,
+      executionMode: "sequential",
+    });
+  } catch (err) {
+    // If preferred provider fails and it's not already CPU, retry with CPU only.
+    if (activeProviders.length > 0 && activeProviders[0] !== "cpu") {
+      const failedProvider = activeProviders[0];
+      process.stderr.write(
+        `Execution provider ${failedProvider} failed on ${modelPath}, falling back to CPU: ${err instanceof Error ? err.message : String(err)}\n`
+      );
+      activeProviders = ["cpu"];
+      session = await ort.InferenceSession.create(modelPath, {
+        executionProviders: activeProviders,
+        enableCpuMemArena: false,
+        enableMemPattern: false,
+        executionMode: "sequential",
+      });
+    } else {
+      throw err;
+    }
+  }
 
   // Build dummy feeds for declared input names.
   // Dummy token ids [0, 1] and mask [1, 1], seq length 2 — only probing
