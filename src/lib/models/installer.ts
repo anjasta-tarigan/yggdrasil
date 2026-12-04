@@ -291,9 +291,12 @@ export async function executeInstall(job: InstallJob, plan: InstallPlan, client:
     return variantLadder[idx] ? path.basename(variantLadder[idx]) : initiallyPicked;
   };
 
-  // Allow forcing CPU-only execution for smoke test via env var.
-  // Useful when GPU providers (DML, CoreML) are broken or cause native crashes.
-  const forceCpuSmokeTest = process.env.ONNX_SMOKE_TEST_FORCE_CPU === "1";
+  // Force CPU-only for smoke tests on Windows and macOS by default,
+  // because DML (Windows) and CoreML (macOS) can cause native crashes
+  // during model initialization that bypass JS error handling.
+  // Can be overridden with ONNX_SMOKE_TEST_FORCE_CPU=0 to use GPU providers.
+  const forceCpuSmokeTest = process.env.ONNX_SMOKE_TEST_FORCE_CPU !== "0" &&
+    (process.platform === "win32" || process.platform === "darwin");
   const smokeTestProviders = forceCpuSmokeTest
     ? ["cpu"]
     : resolveDefaultExecutionProviders();

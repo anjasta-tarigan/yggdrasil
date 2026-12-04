@@ -36,6 +36,12 @@ function resolveDefaultExecutionProviders(): string[] {
       .filter(Boolean);
     if (list.length > 0) return list;
   }
+  // Force CPU for smoke tests on Windows/macOS by default to avoid
+  // native crashes in DML (Windows) and CoreML (macOS) that bypass JS error handling.
+  // Can be overridden with ONNX_SMOKE_TEST_FORCE_CPU=0 to use GPU providers.
+  const forceCpu = process.env.ONNX_SMOKE_TEST_FORCE_CPU !== "0" &&
+    (process.platform === "win32" || process.platform === "darwin");
+  if (forceCpu) return ["cpu"];
   if (process.platform === "win32") {
     return ["dml", "cpu"];
   }

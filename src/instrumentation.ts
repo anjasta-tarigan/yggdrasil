@@ -31,11 +31,21 @@ export async function register() {
       // Register OpenTelemetry integration for AI SDK telemetry
       const { registerTelemetry } = await import("ai");
       const { OpenTelemetry } = await import("@ai-sdk/otel");
-      const { DevToolsTelemetry } = await import("@ai-sdk/devtools");
-      registerTelemetry(
-        new OpenTelemetry() as unknown as Parameters<typeof registerTelemetry>[0],
-        DevToolsTelemetry() as unknown as Parameters<typeof registerTelemetry>[0]
-      );
+      // DevToolsTelemetry is for development only — it throws in production.
+      // Only register it when explicitly enabled via env var.
+      const isDev = process.env.NODE_ENV === "development";
+      const devToolsEnabled = process.env.AI_SDK_DEVTOOLS_ENABLED === "true";
+      if (isDev && devToolsEnabled) {
+        const { DevToolsTelemetry } = await import("@ai-sdk/devtools");
+        registerTelemetry(
+          new OpenTelemetry() as unknown as Parameters<typeof registerTelemetry>[0],
+          DevToolsTelemetry() as unknown as Parameters<typeof registerTelemetry>[0]
+        );
+      } else {
+        registerTelemetry(
+          new OpenTelemetry() as unknown as Parameters<typeof registerTelemetry>[0]
+        );
+      }
     } catch (err) {
       // Telemetry registration must never crash boot
       console.error("[instrumentation] Telemetry registration failed:", err);

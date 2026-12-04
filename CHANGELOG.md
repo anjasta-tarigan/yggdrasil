@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Windows `yggdrasil uninstall` fails with "The system cannot find the path specified"**: Added robust error handling to the uninstall command. Each cleanup step (service removal, PATH cleanup, PID file, app/bin directories) now catches and logs errors individually instead of letting a single failure abort the entire uninstall. Non-existent paths are handled gracefully with debug logging instead of surfacing raw Windows error messages.
 - **ONNX reranker smoke test native crash on Windows (DML)**: Fixed race condition where child process exited before parent received IPC error message. Added proper fallback logic matching `onnx-session.ts` — if DML/CoreML fails, retry with CPU. Added `ONNX_SMOKE_TEST_FORCE_CPU=1` env var to force CPU-only execution as escape hatch for native crashes that bypass JS error handling.
+- **DevToolsTelemetry registered in production builds**: `@ai-sdk/devtools` was being registered unconditionally in `instrumentation.ts`, causing a hard crash on startup in production (`Error: @ai-sdk/devtools should not be used in production`). Now only registers DevToolsTelemetry when `NODE_ENV=development` AND `AI_SDK_DEVTOOLS_ENABLED=true`.
+- **ONNX reranker smoke test defaults to CPU on Windows/macOS**: GPU providers (DML on Windows, CoreML on macOS) can cause native crashes during model initialization that bypass JS error handling. Smoke tests now default to CPU-only on these platforms (`ONNX_SMOKE_TEST_FORCE_CPU=0` to opt out).
 
 ### Added
 
